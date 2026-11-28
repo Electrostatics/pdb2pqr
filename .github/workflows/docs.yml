@@ -15,6 +15,7 @@ on:
       - docs/**
       - pdb2pqr/**
       - pyproject.toml
+      - .readthedocs.yaml
       - .github/workflows/docs.yml
   pull_request:
     branches: [main]
@@ -22,6 +23,7 @@ on:
       - docs/**
       - pdb2pqr/**
       - pyproject.toml
+      - .readthedocs.yaml
       - .github/workflows/docs.yml
 
 permissions:

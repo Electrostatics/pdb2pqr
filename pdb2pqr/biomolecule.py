@@ -7,6 +7,7 @@ Authors:  Todd Dolinsky, Yong Huang
 
 import copy
 import logging
+import math
 import pprint
 import string
 from collections import deque
@@ -26,6 +27,70 @@ def pka_key(group, res_num, chain_id, ins_code=""):
     """Return an unambiguous residue key for a calculated pKa value."""
     ins_code = "" if ins_code in (None, ".", "?") else ins_code.strip()
     return f"{group} {res_num}{ins_code} {chain_id or ''}".strip()
+
+
+def _signed_volume(origin, p1, p2, p3):
+    """Return signed triple product of vectors from origin to p1, p2, p3."""
+    return util.dot(
+        util.cross(util.subtract(p1, origin), util.subtract(p2, origin)),
+        util.subtract(p3, origin),
+    )
+
+
+def _resolve_inverted_tetrahedral_hydrogen(residue, atomname, newcoords):
+    """Place a hydrogen opposite three bonded atoms when chirality is inverted.
+
+    ``quat.find_coordinates(3, ...)`` fits a proper rotation from only three
+    nearby atoms, so a tetrahedral center whose three existing substituents
+    have opposite handedness to the residue template places the fourth atom
+    on the same side as the third substituent.
+    """
+    atomref = residue.reference.map.get(atomname)
+    if atomref is None or len(atomref.bonds) != 1:
+        return newcoords
+    anchor_name = atomref.bonds[0]
+    anchor_ref = residue.reference.map.get(anchor_name)
+    anchor = residue.get_atom(anchor_name)
+    if anchor_ref is None or anchor is None:
+        return newcoords
+
+    other_names = [b for b in anchor_ref.bonds if b != atomname]
+    if len(other_names) != 3:
+        return newcoords
+
+    nbr_coords = []
+    ref_nbr_coords = []
+    for name in other_names:
+        if name not in residue.reference.map:
+            return newcoords
+        if name == "N+1":
+            atom = residue.peptide_n
+        elif name == "C-1":
+            atom = residue.peptide_c
+        else:
+            atom = residue.get_atom(name)
+        if atom is None:
+            return newcoords
+        nbr_coords.append(atom.coords)
+        ref_nbr_coords.append(residue.reference.map[name].coords)
+
+    ref_vol = _signed_volume(anchor_ref.coords, *ref_nbr_coords)
+    act_vol = _signed_volume(anchor.coords, *nbr_coords)
+    if abs(ref_vol) <= 0.1 or act_vol * ref_vol >= 0.0:
+        return newcoords
+
+    bond_len = util.distance(anchor_ref.coords, atomref.coords)
+    unit_vecs = [
+        util.normalize(util.subtract(c, anchor.coords)) for c in nbr_coords
+    ]
+    sum_vec = [sum(vec[i] for vec in unit_vecs) for i in range(3)]
+    sum_norm = math.sqrt(util.dot(sum_vec, sum_vec))
+    if sum_norm > util.SMALL_NUMBER:
+        return [
+            anchor.coords[i] - bond_len * sum_vec[i] / sum_norm
+            for i in range(3)
+        ]
+    return newcoords
 
 
 class Biomolecule:
@@ -410,6 +475,9 @@ class Biomolecule:
                 if len(coords) == 3:
                     newcoords = quat.find_coordinates(
                         3, coords, refcoords, refatomcoords
+                    )
+                    newcoords = _resolve_inverted_tetrahedral_hydrogen(
+                        residue, atomname, newcoords
                     )
                     residue.create_atom(atomname, newcoords)
                     count += 1

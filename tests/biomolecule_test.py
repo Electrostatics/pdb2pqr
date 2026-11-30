@@ -385,3 +385,84 @@ def test_add_hydrogens_d_amino_acid_places_ha_opposite_cb(tmp_path):
     ha_cb = util.distance(res.get_atom("HA").coords, res.get_atom("CB").coords)
     assert 0.95 < ha_ca < 1.15
     assert ha_cb > 1.8
+
+
+@pytest.mark.parametrize("resname", ["GLU", "THR"])
+def test_add_hydrogens_l_residue_preserves_hydrogen_coordinates(
+    tmp_path, monkeypatch, resname
+):
+    """Matching-handedness L-amino-acid templates retain existing H coords."""
+    defn = biomolecule.io.get_definitions()
+    ref = defn.map[resname]
+    heavy_atoms = [
+        (name, *atom.coords)
+        for name, atom in ref.map.items()
+        if not name.startswith("H")
+    ]
+
+    mol_with_fix = _generated_biomolecule(
+        tmp_path, [(resname, 1, heavy_atoms)], filename=f"l-{resname}.pdb"
+    )
+    mol_with_fix.set_termini()
+    mol_with_fix.update_bonds()
+    mol_with_fix.add_hydrogens()
+
+    mol_baseline = _generated_biomolecule(
+        tmp_path,
+        [(resname, 1, heavy_atoms)],
+        filename=f"l-{resname}-baseline.pdb",
+    )
+    mol_baseline.set_termini()
+    mol_baseline.update_bonds()
+    monkeypatch.setattr(
+        biomolecule,
+        "_resolve_inverted_tetrahedral_hydrogen",
+        lambda _residue, _atomname, coords: coords,
+    )
+    mol_baseline.add_hydrogens()
+
+    res_with_fix = mol_with_fix.residues[0]
+    res_baseline = mol_baseline.residues[0]
+    h_names = [a.name for a in res_with_fix.atoms if a.is_hydrogen]
+    assert h_names == [a.name for a in res_baseline.atoms if a.is_hydrogen]
+    assert "HA" in h_names
+    for name in h_names:
+        assert res_with_fix.get_atom(name).coords == pytest.approx(
+            res_baseline.get_atom(name).coords, abs=1e-12
+        )
+    assert res_with_fix.get_atom("HA").coords == pytest.approx(
+        ref.map["HA"].coords, abs=1e-4
+    )
+    if "HB" in ref.map:
+        assert res_with_fix.get_atom("HB").coords == pytest.approx(
+            ref.map["HB"].coords, abs=1e-4
+        )
+
+
+def test_add_hydrogens_inverted_thr_cb_places_hb_opposite_neighbors(tmp_path):
+    """An inverted THR CB center places HB away from CA, OG1, and CG2."""
+    defn = biomolecule.io.get_definitions()
+    thr_ref = defn.map["THR"]
+    swap = {"OG1": "CG2", "CG2": "OG1"}
+    heavy_atoms = [
+        (name, *thr_ref.map[swap.get(name, name)].coords)
+        for name in ("N", "CA", "C", "O", "CB", "OG1", "CG2")
+    ]
+
+    mol = _generated_biomolecule(
+        tmp_path, [("THR", 1, heavy_atoms)], filename="allo-thr.pdb"
+    )
+    mol.set_termini()
+    mol.update_bonds()
+    mol.add_hydrogens()
+
+    res = mol.residues[0]
+    hb = res.get_atom("HB")
+    assert hb is not None
+    hb_cb = util.distance(hb.coords, res.get_atom("CB").coords)
+    assert 0.95 < hb_cb < 1.15
+    for nbr_name in ("CA", "OG1", "CG2"):
+        assert util.distance(hb.coords, res.get_atom(nbr_name).coords) > 1.8
+    assert res.get_atom("HA").coords == pytest.approx(
+        thr_ref.map["HA"].coords, abs=1e-4
+    )

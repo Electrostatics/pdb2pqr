@@ -565,6 +565,51 @@ class Biomolecule:
                 if atom.is_hydrogen:
                     residue.remove_atom(atom.name)
 
+    def remove_unknown_hydrogens(self) -> list[str]:
+        """Remove hydrogens that are absent from the residue topology.
+
+        Structures solved by NMR, and structures refined with riding hydrogens,
+        carry hydrogen atoms in the input file.  A residue can also carry the
+        hydrogens of a protonation variant while keeping the standard residue
+        name -- a ``GLU`` holding ``HE2``, for example.  Such atoms have no
+        entry in the residue reference topology, so :meth:`Amino.add_atom`
+        leaves them without a reference object and without bonds;
+        :meth:`set_reference_distance` then aborts the run with ``Found gap in
+        biomolecule structure``.
+
+        PDB2PQR selects the protonation state from the residue name, not from
+        the input hydrogens, so the stray atoms are dropped here and
+        :meth:`add_hydrogens` rebuilds the hydrogens the topology expects.
+        :meth:`repair_heavy` applies the same rule, but only once heavy atoms
+        are missing; a complete NMR structure never reaches that code.
+
+        :return:  labels of the removed atoms, as
+            ``"RESNAME CHAIN RESNUM:ATOMNAME"``
+        :rtype:  list[str]
+        """
+        removed = []
+        for residue in self.residues:
+            if not isinstance(residue, (aa.Amino, na.Nucleic)):
+                continue
+            unknown = [
+                atom.name
+                for atom in residue.atoms
+                if atom.is_hydrogen and not atom.has_reference
+            ]
+            for atomname in unknown:
+                residue.remove_atom(atomname)
+                removed.append(
+                    f"{residue.name} {residue.chain_id} {residue.res_seq}:"
+                    f"{atomname}"
+                )
+        if removed:
+            text = (
+                f"Removed {len(removed)} input hydrogen(s) that are not part "
+                f"of the residue topology: {', '.join(removed)}"
+            )
+            _LOGGER.warning(text)
+        return removed
+
     def assign_termini(self, chain, *, neutraln=False, neutralc=False):
         """Assign the termini for the given chain.
 

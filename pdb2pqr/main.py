@@ -649,6 +649,10 @@ def non_trivial(args, biomolecule, ligand, definition, is_cif):
     :return:  dictionary with results
     :rtype:  dict
     """
+    # Input hydrogens that the residue topology does not know about cannot be
+    # bonded, scored or moved; drop them before debumping needs references.
+    # This runs after the termini patches so atoms they provide are kept.
+    biomolecule.remove_unknown_hydrogens()
     _LOGGER.info("Loading forcefield.")
     forcefield_ = forcefield.Forcefield(
         args.ff, definition, args.userff, args.usernames

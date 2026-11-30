@@ -1,8 +1,226 @@
 """Tests for biomolecule behavior."""
 
+import logging
+from pathlib import Path
+
 import pytest
 
-from pdb2pqr import aa, biomolecule
+from pdb2pqr import aa, biomolecule, main
+
+DATA_DIR = Path(__file__).resolve().parent / "data"
+
+
+def _extra_hydrogen_pdb(tmp_path):
+    """Return a copy of ``1A1P.pdb`` with a protonated-ASP hydrogen added.
+
+    ``1A1P`` is an NMR-style input that already carries its hydrogens and is
+    complete, so the preparation path never enters ``repair_heavy``.  Adding
+    ``HD2`` to ``ASP A 6`` reproduces #300 exactly: the deprotonated residue
+    name with a hydrogen of its protonated variant.  ``ASP``'s topology has no
+    ``HD2``, so the atom arrives without a reference object or bonds.
+    """
+    lines = (DATA_DIR / "1A1P.pdb").read_text(encoding="utf-8").splitlines()
+    out = []
+    added = False
+    for line in lines:
+        out.append(line)
+        if added or not line.startswith("ATOM"):
+            continue
+        if line[17:20].strip() != "ASP" or line[12:16].strip() != "OD2":
+            continue
+        # Reuse the OD2 record's columns so the field layout stays valid.
+        hd2 = list(line)
+        hd2[6:11] = list(f"{9999:5d}")
+        hd2[12:16] = list(" HD2")
+        x = float(line[30:38]) + 0.96
+        y = float(line[38:46])
+        z = float(line[46:54])
+        hd2[30:38] = list(f"{x:8.3f}")
+        hd2[38:46] = list(f"{y:8.3f}")
+        hd2[46:54] = list(f"{z:8.3f}")
+        hd2[76:78] = list(" H")
+        out.append("".join(hd2))
+        added = True
+    assert added, "1A1P.pdb no longer contains an ASP OD2 atom"
+    path = tmp_path / "1A1P_hd2.pdb"
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    return path
+
+
+def test_preparation_drops_input_hydrogens_missing_from_topology(
+    tmp_path, caplog
+):
+    """An input hydrogen absent from the residue topology is dropped (#300)."""
+    pdb_path = _extra_hydrogen_pdb(tmp_path)
+    pqr_path = tmp_path / "out.pqr"
+    with caplog.at_level(logging.WARNING, logger="pdb2pqr.biomolecule"):
+        main.run_pdb2pqr(["--ff=PARSE", pdb_path, pqr_path])
+    assert "not part of the residue topology" in caplog.text
+    assert ":HD2" in caplog.text
+    lines = pqr_path.read_text(encoding="utf-8").splitlines()
+    stray = [
+        line
+        for line in lines
+        if line[12:16].strip() == "HD2" and line[17:20].strip() == "ASP"
+    ]
+    assert not stray
+    assert any(line[17:20].strip() == "ASP" for line in lines)
+
+
+def test_bondless_input_atom_still_raises_gap(tmp_path):
+    """Control: the gap check keeps firing for atoms outside the topology."""
+    pdblist, _ = biomolecule.io.get_molecule(
+        str(_extra_hydrogen_pdb(tmp_path))
+    )
+    definition = biomolecule.io.get_definitions()
+    mol = biomolecule.Biomolecule(pdblist, definition)
+    mol.set_termini()
+    mol.update_bonds()
+    with pytest.raises(ValueError, match="Found gap in biomolecule structure"):
+        mol.set_reference_distance()
+
+
+def _atom_line(serial, name, resname, res_seq, x, y, z):
+    """Format one fixed-width ATOM record for a generated fixture."""
+    return (
+        f"ATOM  {serial:5d} {f' {name:<3s}'[:4]} {resname:>3s} A{res_seq:4d}    "
+        f"{x:8.3f}{y:8.3f}{z:8.3f}{1.00:6.2f}{0.00:6.2f}          "
+        f"{name[0]:>2s}\n"
+    )
+
+
+def _generated_biomolecule(tmp_path, residues, filename="input.pdb"):
+    """Build a biomolecule from a minimal PDB written at test time.
+
+    ``residues`` is a list of ``(resname, res_seq, [(name, x, y, z), ...])``.
+    """
+    lines = []
+    serial = 1
+    for resname, res_seq, atoms in residues:
+        for atomname, x, y, z in atoms:
+            lines.append(
+                _atom_line(serial, atomname, resname, res_seq, x, y, z)
+            )
+            serial += 1
+    path = tmp_path / filename
+    path.write_text("".join(lines) + "END\n", encoding="utf-8")
+    pdblist, _ = biomolecule.io.get_molecule(str(path))
+    return biomolecule.Biomolecule(pdblist, biomolecule.io.get_definitions())
+
+
+def _translated(atoms, dx, dy, dz):
+    """Return ``atoms`` shifted by ``(dx, dy, dz)``."""
+    return [(name, x + dx, y + dy, z + dz) for name, x, y, z in atoms]
+
+
+NTERM_HT1_COORDS = (0.930, -0.800, 0.000)
+
+#: Backbone atoms in a local frame, so residues can be laid out along a chain.
+BACKBONE_LOCAL = [
+    ("N", 0.000, 0.000, 0.000),
+    ("CA", 1.458, 0.000, 0.000),
+    ("C", 2.009, 1.420, 0.000),
+    ("O", 1.251, 2.380, 0.000),
+    ("CB", 1.988, -0.780, 1.200),
+]
+
+
+def test_cleanup_keeps_nterm_alias_after_termini_patch(tmp_path, caplog):
+    """A terminal ``HT1`` renamed to ``H`` by ``NTERM`` survives cleanup.
+
+    This guards the ordering requirement: the removal step has to run after
+    :meth:`Biomolecule.set_termini`, otherwise the alias is still unknown and
+    is dropped before the patch can claim it.
+    """
+    ala = _translated(BACKBONE_LOCAL, 0.0, 0.0, 0.0) + [
+        ("HT1", *NTERM_HT1_COORDS)
+    ]
+    ala2 = _translated(BACKBONE_LOCAL, 3.350, 2.000, 0.0)
+    mol = _generated_biomolecule(tmp_path, [("ALA", 1, ala), ("ALA", 2, ala2)])
+    mol.set_termini()
+    mol.update_bonds()
+    residue = next(r for r in mol.residues if r.res_seq == 1)
+    assert residue.is_n_term
+    hydrogen = residue.get_atom("H")
+    assert hydrogen is not None
+    assert hydrogen.has_reference
+    assert hydrogen.reference is not None
+    assert hydrogen.reference.name == "H"
+    assert not residue.has_atom("HT1")
+    assert hydrogen.coords == pytest.approx(NTERM_HT1_COORDS)
+    with caplog.at_level(logging.WARNING, logger="pdb2pqr.biomolecule"):
+        removed = mol.remove_unknown_hydrogens()
+    assert removed == []
+    assert "not part of the residue topology" not in caplog.text
+    # The preserved atom must keep the N bond the patch gave it, or debumping
+    # would still report a gap for an atom the input legitimately contains.
+    assert residue.get_atom("N") in hydrogen.bonds
+    mol.set_reference_distance()
+
+
+def _variant_sidechain(resname, hname):
+    """Sidechain atoms for the protonated variant, in the local frame."""
+    if resname in ("ASH", "ASP"):
+        return [
+            ("CG", 3.400, -0.800, 1.200),
+            ("OD1", 4.100, -1.800, 1.200),
+            ("OD2", 4.100, 0.300, 1.200),
+            (hname, 4.900, 0.300, 1.200),
+        ]
+    return [
+        ("CG", 3.400, -0.800, 1.200),
+        ("CD", 4.000, -2.100, 1.200),
+        ("OE1", 3.300, -3.100, 1.200),
+        ("OE2", 5.300, -2.300, 1.200),
+        (hname, 6.100, -2.300, 1.200),
+    ]
+
+
+VARIANT_CASES = [
+    ("ASH", "HD2", True),
+    ("GLH", "HE2", True),
+    ("ASP", "HD2", False),
+    ("GLU", "HE2", False),
+]
+
+
+@pytest.mark.parametrize("resname, hname, keep", VARIANT_CASES)
+def test_cleanup_respects_protonation_variant(
+    tmp_path, caplog, resname, hname, keep
+):
+    """``ASP``/``HD2`` is stray, ``ASH``/``HD2`` is legitimate and survives."""
+    ala = _translated(BACKBONE_LOCAL, 0.0, 0.0, 0.0)
+    variant = _translated(
+        BACKBONE_LOCAL + _variant_sidechain(resname, hname), 3.350, 2.000, 0.0
+    )
+    cterm = _translated(BACKBONE_LOCAL, 6.700, 4.000, 0.0)
+    mol = _generated_biomolecule(
+        tmp_path,
+        [("ALA", 1, ala), (resname, 2, variant), ("ALA", 3, cterm)],
+    )
+    mol.set_termini()
+    mol.update_bonds()
+    residue = next(r for r in mol.residues if r.res_seq == 2)
+    hydrogen = residue.get_atom(hname)
+    assert hydrogen is not None
+    coords = hydrogen.coords
+    if keep:
+        assert hydrogen.has_reference
+    with caplog.at_level(logging.WARNING, logger="pdb2pqr.biomolecule"):
+        removed = mol.remove_unknown_hydrogens()
+    label = f"{resname} A 2:{hname}"
+    if keep:
+        assert removed == []
+        assert residue.get_atom(hname) is not None
+        assert residue.get_atom(hname).reference is not None
+        assert residue.get_atom(hname).coords == pytest.approx(coords)
+        assert label not in caplog.text
+        # The bond to the parent oxygen must survive, so debumping can move it.
+        mol.set_reference_distance()
+    else:
+        assert removed == [label]
+        assert not residue.has_atom(hname)
+        assert label in caplog.text
 
 
 def _make_asp(ins_code):

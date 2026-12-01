@@ -24,6 +24,9 @@ class Residue:
     residue and other helper functions.
     """
 
+    #: PDB record type of the atoms built by :meth:`create_atom`.
+    atom_record = "ATOM"
+
     def __init__(self, atoms: list[pdb.ATOM | pdb.HETATM]):
         """Initialize the class
 
@@ -132,6 +135,38 @@ class Residue:
         """
         self.atoms.append(atom)
         self.map[atom.name] = atom
+
+    def create_atom(
+        self,
+        atomname: str,
+        newcoords: list[float] | tuple[float, float, float],
+    ):
+        """Create an atom from the residue's first atom and add it.
+
+        The new atom is built from the first atom in the residue so that it
+        inherits the chain, segment and residue identifiers.  That copy also
+        brings the donor's PDB formal charge along, which is why the field is
+        cleared here: the charge belongs to the donor, not to the atom being
+        added.  The partial charge of the finished atom comes from the force
+        field instead (see :meth:`Biomolecule.apply_force_field`).
+
+        :param atomname:  the name of the atom to add
+        :type atomname:  str
+        :param newcoords:  the coordinates of the atom
+        :type newcoords:  [(float, float, float)]
+        """
+        oldatom = self.atoms[0]
+        newatom = structures.Atom(oldatom, self.atom_record, self)
+        newatom.x = newcoords[0]
+        newatom.y = newcoords[1]
+        newatom.z = newcoords[2]
+        newatom.name = atomname
+        newatom.element = atomname[0]
+        newatom.occupancy = 1.00
+        newatom.temp_factor = 0.00
+        newatom.added = 1
+        newatom.charge = ""
+        self.add_atom(newatom)
 
     def remove_atom(self, atomname):
         """Remove an atom from the residue object.

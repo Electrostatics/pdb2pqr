@@ -503,7 +503,7 @@ def test_added_hydrogens_do_not_inherit_the_first_atom_charge(
 ):
     """A hydrogen built from the topology carries no formal charge (#296).
 
-    ``Amino.create_atom`` copies the residue's first atom so the new atom
+    ``Residue.create_atom`` copies the residue's first atom so the new atom
     inherits the chain and segment identifiers; that copy used to bring the
     atom's PDB formal charge along as well.  The blank case is the control:
     it has to stay unchanged.
@@ -554,3 +554,22 @@ def test_pdb_output_does_not_stamp_formal_charges_on_added_hydrogens(
     ]
     # The input atom's own formal charge must still round-trip.
     assert nitrogens[0][78:80].strip() == "1+"
+
+
+def test_created_water_atom_keeps_the_hetatm_record(tmp_path):
+    """An atom added to water is still written as a ``HETATM`` record.
+
+    Water and ligand residues use ``HETATM``, amino acids and nucleic acids
+    use ``ATOM``.  The shared constructor takes the record type from the
+    residue class, so the distinction has to survive it.
+    """
+    mol = _generated_biomolecule(
+        tmp_path, [("HOH", 1, [("O", 0.0, 0.0, 0.0)])]
+    )
+    residue = mol.residues[0]
+    assert isinstance(residue, aa.WAT)
+    residue.create_atom("H1", (0.960, 0.0, 0.0))
+    atom = residue.get_atom("H1")
+    assert atom.type == "HETATM"
+    assert atom.charge == ""
+    assert residue.get_atom("O") in atom.bonds

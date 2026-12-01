@@ -70,6 +70,9 @@ class Nucleic(residue.Residue):
         newatom.occupancy = 1.0
         newatom.temp_factor = 0.0
         newatom.added = 1
+        # A new atom has no formal charge of its own; copying the donor
+        # atom's would stamp it into every hydrogen built for the residue.
+        newatom.charge = ""
         self.add_atom(newatom)
 
     def add_atom(self, atom: struct.Atom):

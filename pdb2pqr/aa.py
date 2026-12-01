@@ -94,6 +94,9 @@ class Amino(residue.Residue):
         newatom.occupancy = 1.00
         newatom.temp_factor = 0.00
         newatom.added = 1
+        # A new atom has no formal charge of its own; copying the donor
+        # atom's would stamp it into every hydrogen built for the residue.
+        newatom.charge = ""
         self.add_atom(newatom)
 
     def add_atom(self, atom: struct.Atom):
@@ -952,6 +955,9 @@ class WAT(residue.Residue):
         newatom.occupancy = 1.00
         newatom.temp_factor = 0.00
         newatom.added = 1
+        # A new atom has no formal charge of its own; copying the donor
+        # atom's would stamp it into every hydrogen built for the residue.
+        newatom.charge = ""
         self.add_atom(newatom)
 
     def add_atom(self, atom):
@@ -1038,6 +1044,9 @@ class LIG(residue.Residue):
         newatom.occupancy = 1.00
         newatom.temp_factor = 0.00
         newatom.added = 1
+        # A new atom has no formal charge of its own; copying the donor
+        # atom's would stamp it into every hydrogen built for the residue.
+        newatom.charge = ""
         self.add_atom(newatom)
 
     def add_atom(self, atom):

@@ -5,6 +5,8 @@ import logging
 import common
 import pytest
 
+from pdb2pqr.structures import Atom
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -175,3 +177,42 @@ _LOGGER.error(
     "Need to reinstate the --apbs-input test with a temporary directory "
     "as path"
 )
+
+
+def test_peoepb_pka_states_have_integral_charges(tmp_path):
+    """PROPKA-protonated acids keep integral charges with PEOEPB (#381).
+
+    At pH 2 the hydrogen optimizer protonates glutamates on OE2, so PEOEPB
+    must parameterize the HE2 site or the whole run aborts with a
+    non-integer total charge.
+    """
+    output_pqr = tmp_path / "1AJJ_pH2_PEOEPB.pqr"
+    common.run_pdb2pqr_for_tests(
+        args=(
+            "--log-level=INFO --whitespace --drop-water --ff=PEOEPB "
+            "--ffout=PEOEPB --with-ph=2 --titration-state-method=propka"
+        ),
+        input_pdb=common.DATA_DIR / "1AJJ.pdb",
+        output_pqr=output_pqr.name,
+        tmp_path=tmp_path,
+    )
+
+    residues = {}
+    total = 0.0
+    with output_pqr.open(encoding="utf-8") as pqr_file:
+        for line in pqr_file:
+            atom = Atom.from_pqr_line(line)
+            if atom is None:
+                continue
+            total += atom.charge
+            residues.setdefault((atom.res_name, atom.res_seq), {})[
+                atom.name
+            ] = atom.charge
+
+    assert total == pytest.approx(round(total), abs=1e-6)
+    for key, charges in residues.items():
+        residue_charge = sum(charges.values())
+        assert residue_charge == pytest.approx(
+            round(residue_charge), abs=1e-6
+        ), key
+    assert residues[("GLH", 9)]["HE2"] == pytest.approx(0.470)

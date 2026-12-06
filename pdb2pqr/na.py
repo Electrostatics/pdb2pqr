@@ -44,34 +44,6 @@ class Nucleic(residue.Residue):
                 atom_ = struct.Atom(atom, "ATOM", self)
                 self.add_atom(atom_)
 
-    def create_atom(
-        self,
-        atomname: str,
-        newcoords: list[float] | tuple[float, float, float],
-    ):
-        """Create an atom.
-
-        Overrides the generic residue's create_atom().
-
-        .. todo:: This code is duplicated in several places.
-
-        :param atomname:  the name of the atom to add
-        :type atomname:  str
-        :param newcoords:  the coordinates of the atom
-        :type newcoords:  [(float, float, float)]
-        """
-        oldatom = self.atoms[0]
-        newatom = struct.Atom(oldatom, "ATOM", self)
-        newatom.x = newcoords[0]
-        newatom.y = newcoords[1]
-        newatom.z = newcoords[2]
-        newatom.name = atomname
-        newatom.element = atomname[0]
-        newatom.occupancy = 1.0
-        newatom.temp_factor = 0.0
-        newatom.added = 1
-        self.add_atom(newatom)
-
     def add_atom(self, atom: struct.Atom):
         """Add existing atom to system.
 

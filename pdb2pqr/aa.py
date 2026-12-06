@@ -68,34 +68,6 @@ class Amino(residue.Residue):
             else:
                 _LOGGER.debug(f"Ignoring atom {atom_.name}")
 
-    def create_atom(
-        self,
-        atomname: str,
-        newcoords: list[float] | tuple[float, float, float],
-    ):
-        """Create an atom.
-
-        .. todo:: Determine why this is different than superclass method.
-
-        Override the generic residue's version of create_atom().
-
-        :param atomname:  name of atom
-        :type atomname:  str
-        :param newcoords:  new coordinates for atom
-        :type newcoords:  [float, float, float]
-        """
-        oldatom = self.atoms[0]
-        newatom = struct.Atom(oldatom, "ATOM", self)
-        newatom.x = newcoords[0]
-        newatom.y = newcoords[1]
-        newatom.z = newcoords[2]
-        newatom.element = atomname[0]
-        newatom.name = atomname
-        newatom.occupancy = 1.00
-        newatom.temp_factor = 0.00
-        newatom.added = 1
-        self.add_atom(newatom)
-
     def add_atom(self, atom: struct.Atom):
         """Add atom to residue.
 
@@ -897,6 +869,9 @@ class WAT(residue.Residue):
 
     water_residue_names = ["HOH", "WAT"]
 
+    #: Water atoms are written as HETATM records, unlike amino acids.
+    atom_record = "HETATM"
+
     def __init__(self, atoms, ref: DefinitionResidue):
         """Initialize object.
 
@@ -930,30 +905,6 @@ class WAT(residue.Residue):
                 oldatom = self.get_atom(atomname)
                 oldatom.alt_loc = ""
 
-    def create_atom(self, atomname, newcoords):
-        """Create a water atom.
-
-        Note the HETATM field.
-
-        .. todo::  There is a huge amount of duplicated code in this module.
-
-        :param atomname:  name of atom to be added
-        :type atomname:  str
-        :param newcoords:  coordinates for new atom
-        :type newcoords:  [float, float, float]
-        """
-        oldatom = self.atoms[0]
-        newatom = struct.Atom(oldatom, "HETATM", self)
-        newatom.x = newcoords[0]
-        newatom.y = newcoords[1]
-        newatom.z = newcoords[2]
-        newatom.name = atomname
-        newatom.element = atomname[0]
-        newatom.occupancy = 1.00
-        newatom.temp_factor = 0.00
-        newatom.added = 1
-        self.add_atom(newatom)
-
     def add_atom(self, atom):
         """Add an atom to the residue.
 
@@ -982,6 +933,9 @@ class WAT(residue.Residue):
 
 class LIG(residue.Residue):
     """Generic ligand class."""
+
+    #: Ligand atoms are written as HETATM records, like water.
+    atom_record = "HETATM"
 
     def __init__(self, atoms, ref):
         """Initialize this object.
@@ -1019,26 +973,6 @@ class LIG(residue.Residue):
             else:  # Don't add duplicate atom with alt_loc field
                 oldatom = self.get_atom(atomname)
                 oldatom.alt_loc = ""
-
-    def create_atom(self, atomname, newcoords):
-        """Create a ligand atom.
-
-        :param atomname:  name of atom to be added
-        :type atomname:  str
-        :param newcoords:  coordinates for new atom
-        :type newcoords:  [float, float, float]
-        """
-        oldatom = self.atoms[0]
-        newatom = struct.Atom(oldatom, "HETATM", self)
-        newatom.x = newcoords[0]
-        newatom.y = newcoords[1]
-        newatom.z = newcoords[2]
-        newatom.name = atomname
-        newatom.element = atomname[0]
-        newatom.occupancy = 1.00
-        newatom.temp_factor = 0.00
-        newatom.added = 1
-        self.add_atom(newatom)
 
     def add_atom(self, atom):
         """Add an atom to the residue.

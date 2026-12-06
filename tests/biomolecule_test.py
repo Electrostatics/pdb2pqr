@@ -81,13 +81,19 @@ def test_bondless_input_atom_still_raises_gap(tmp_path):
         mol.set_reference_distance()
 
 
-def _atom_line(serial, name, resname, res_seq, x, y, z):
+def _atom_line(serial, name, resname, res_seq, x, y, z, charge=""):
     """Format one fixed-width ATOM record for a generated fixture."""
     return (
         f"ATOM  {serial:5d} {f' {name:<3s}'[:4]} {resname:>3s} A{res_seq:4d}    "
         f"{x:8.3f}{y:8.3f}{z:8.3f}{1.00:6.2f}{0.00:6.2f}          "
-        f"{name[0]:>2s}\n"
+        f"{name[0]:>2s}{charge:>2s}\n"
     )
+
+
+def _biomolecule_from(path):
+    """Load a biomolecule from a PDB path using the shipped definitions."""
+    pdblist, _ = biomolecule.io.get_molecule(str(path))
+    return biomolecule.Biomolecule(pdblist, biomolecule.io.get_definitions())
 
 
 def _generated_biomolecule(tmp_path, residues, filename="input.pdb"):
@@ -105,8 +111,7 @@ def _generated_biomolecule(tmp_path, residues, filename="input.pdb"):
             serial += 1
     path = tmp_path / filename
     path.write_text("".join(lines) + "END\n", encoding="utf-8")
-    pdblist, _ = biomolecule.io.get_molecule(str(path))
-    return biomolecule.Biomolecule(pdblist, biomolecule.io.get_definitions())
+    return _biomolecule_from(path)
 
 
 def _translated(atoms, dx, dy, dz):
@@ -466,3 +471,105 @@ def test_add_hydrogens_inverted_thr_cb_places_hb_opposite_neighbors(tmp_path):
     assert res.get_atom("HA").coords == pytest.approx(
         thr_ref.map["HA"].coords, abs=1e-4
     )
+
+
+def _chain_with_charged_first_atom(tmp_path, charge):
+    """Write a two-residue ALA chain whose first ``N`` carries ``charge``.
+
+    ``charge`` is written into the PDB formal-charge columns (79-80) of
+    ``ALA A 1:N``; every other atom leaves that field blank.
+    """
+    residues = (
+        (1, _translated(BACKBONE_LOCAL, 0.0, 0.0, 0.0)),
+        (2, _translated(BACKBONE_LOCAL, 3.350, 2.000, 0.0)),
+    )
+    lines = []
+    serial = 1
+    for res_seq, atoms in residues:
+        for name, x, y, z in atoms:
+            atom_charge = charge if res_seq == 1 and name == "N" else ""
+            lines.append(
+                _atom_line(serial, name, "ALA", res_seq, x, y, z, atom_charge)
+            )
+            serial += 1
+    path = tmp_path / "charged_first_atom.pdb"
+    path.write_text("".join(lines) + "END\n", encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("charge", ["1+", "1-", ""])
+def test_added_hydrogens_do_not_inherit_the_first_atom_charge(
+    tmp_path, charge
+):
+    """A hydrogen built from the topology carries no formal charge (#296).
+
+    ``Residue.create_atom`` copies the residue's first atom so the new atom
+    inherits the chain and segment identifiers; that copy used to bring the
+    atom's PDB formal charge along as well.  The blank case is the control:
+    it has to stay unchanged.
+    """
+    path = _chain_with_charged_first_atom(tmp_path, charge)
+    mol = _biomolecule_from(path)
+    mol.set_termini()
+    mol.update_bonds()
+    mol.add_hydrogens()
+    residue = next(r for r in mol.residues if r.res_seq == 1)
+    # The parsed input atom keeps the charge it came in with.
+    assert residue.get_atom("N").charge == charge
+    added = [atom for atom in residue.atoms if atom.added]
+    assert added
+    assert {atom.charge for atom in added} == {""}
+
+
+def test_pdb_output_does_not_stamp_formal_charges_on_added_hydrogens(
+    tmp_path,
+):
+    """Added hydrogens leave the PDB formal-charge columns blank (#296)."""
+    pdb_path = _chain_with_charged_first_atom(tmp_path, "1+")
+    pdb_output = tmp_path / "out.pdb"
+    pqr_output = tmp_path / "out.pqr"
+    main.run_pdb2pqr(
+        [
+            "--ff=AMBER",
+            "--pdb-output",
+            str(pdb_output),
+            str(pdb_path),
+            str(pqr_output),
+        ]
+    )
+    lines = pdb_output.read_text(encoding="utf-8").splitlines()
+    hydrogens = [
+        line
+        for line in lines
+        if line.startswith("ATOM") and line[76:78].strip() == "H"
+    ]
+    assert hydrogens
+    assert {line[78:80].strip() for line in hydrogens} == {""}
+    nitrogens = [
+        line
+        for line in lines
+        if line.startswith("ATOM")
+        and line[12:16].strip() == "N"
+        and line[22:26].strip() == "1"
+    ]
+    # The input atom's own formal charge must still round-trip.
+    assert nitrogens[0][78:80].strip() == "1+"
+
+
+def test_created_water_atom_keeps_the_hetatm_record(tmp_path):
+    """An atom added to water is still written as a ``HETATM`` record.
+
+    Water and ligand residues use ``HETATM``, amino acids and nucleic acids
+    use ``ATOM``.  The shared constructor takes the record type from the
+    residue class, so the distinction has to survive it.
+    """
+    mol = _generated_biomolecule(
+        tmp_path, [("HOH", 1, [("O", 0.0, 0.0, 0.0)])]
+    )
+    residue = mol.residues[0]
+    assert isinstance(residue, aa.WAT)
+    residue.create_atom("H1", (0.960, 0.0, 0.0))
+    atom = residue.get_atom("H1")
+    assert atom.type == "HETATM"
+    assert atom.charge == ""
+    assert residue.get_atom("O") in atom.bonds

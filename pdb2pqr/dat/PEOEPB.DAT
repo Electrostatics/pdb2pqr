@@ -1,5 +1,6 @@
-# open issues:
-# ASP/GLU with explicitly placed H
+# ASP/GLU: both acid protonation sites (OD1/OD2, OE1/OE2) are
+# parameterized so any conformer selected by the hydrogen optimizer
+# yields an integral residue charge.
 # LYS/TYR/CYS with one deleted H
 # ALA
 ALA  CA    0.087  1.70 
@@ -207,6 +208,7 @@ ASH  HA   0.224 1.00
 ASH HB1   0.137 1.00  
 ASH HB2   0.137 1.00  
 ASH HD2   0.470 1.00  
+ASH HD1   0.470 1.00  
 ASH   N  -0.740 1.50  
 ASH  HN   0.493 1.00  
 ASH   C   0.161 1.70  
@@ -220,6 +222,7 @@ CASH   HA   0.245  1.00
 CASH  HB1   0.139  1.00  
 CASH  HB2   0.139  1.00  
 CASH  HD2   0.470  1.00  
+CASH  HD1   0.470  1.00  
 CASH    N  -0.734  1.50  
 CASH   HN   0.496  1.00  
 CASH    C   0.152  1.70  
@@ -425,6 +428,7 @@ GLH  HB2   0.083  1.00
 GLH  HG1   0.116  1.00 
 GLH  HG2   0.116  1.00 
 GLH  HE1   0.470  1.00 
+GLH  HE2   0.470  1.00 
 GLH    N  -0.745  1.50 
 GLH   HN   0.493  1.00 
 GLH    C   0.157  1.70 
@@ -441,6 +445,7 @@ CGLH HB2  0.085 1.00
 CGLH HG1  0.116 1.00 
 CGLH HG2  0.116 1.00 
 CGLH HE1  0.470 1.00 
+CGLH HE2  0.470 1.00 
 CGLH   N -0.736 1.50 
 CGLH  HN  0.495 1.00 
 CGLH   C  0.148 1.70 

@@ -164,6 +164,31 @@ def test_charmm_terminal_names_round_trip(tmp_path):
     assert {"NTHR", "CALA"}.isdisjoint(residue_names)
 
 
+def test_charmm_four_character_names_round_trip(tmp_path):
+    """A 4-character atom name next to a 4-character residue name stays readable."""
+    outputs = []
+    args = "--log-level=INFO --ff=AMBER --ffout=CHARMM"
+    for option in ("", " --whitespace"):
+        output_pqr = tmp_path / f"1AQO_{bool(option)}.pqr"
+        common.run_pdb2pqr_for_tests(
+            args=args + option,
+            input_pdb=common.DATA_DIR / "1AQO_3nt_noH.pdb",
+            output_pqr=output_pqr.name,
+            tmp_path=tmp_path,
+        )
+        with output_pqr.open() as pqr_file:
+            outputs.append(io.read_pqr(pqr_file))
+
+    fields = ("name", "res_name", "res_seq", "x", "y", "z", "charge", "radius")
+    assert len(outputs[0]) == len(outputs[1]) == 100
+    assert [
+        [getattr(atom, field) for field in fields] for atom in outputs[0]
+    ] == [[getattr(atom, field) for field in fields] for atom in outputs[1]]
+    assert ("H5''", "5TER") in {
+        (atom.name, atom.res_name) for atom in outputs[0]
+    }
+
+
 @pytest.mark.parametrize(
     "input_pdb, expected_pqr",
     [pytest.param("cterm_hid.pdb", "cterm_hid_out.pqr", id="C-terminal HID")],

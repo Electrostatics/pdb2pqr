@@ -1,6 +1,8 @@
 # ASP/GLU: both acid protonation sites (OD1/OD2, OE1/OE2) are
 # parameterized so any conformer selected by the hydrogen optimizer
-# yields an integral residue charge.
+# yields an integral residue charge. The oxygen charges follow the
+# proton placement; get_residue_params() swaps the oxygen
+# parameters when the alternate site is protonated.
 # LYS/TYR/CYS with one deleted H
 # ALA
 ALA  CA    0.087  1.70 
@@ -237,6 +239,7 @@ NASH  HA   0.136  1.00
 NASH HB1   0.119  1.00  
 NASH HB2   0.119  1.00  
 NASH HD2   0.470  1.00  
+NASH HD1   0.470  1.00  
 NASH   N  -0.627  1.50  
 NASH  H1   0.570  1.00  
 NASH  H2   0.570  1.00  
@@ -463,6 +466,7 @@ NGLH HB2   0.066  1.00
 NGLH HG1   0.115  1.00  
 NGLH HG2   0.115  1.00  
 NGLH HE1   0.470  1.00  
+NGLH HE2   0.470  1.00  
 NGLH   N  -0.628  1.50  
 NGLH  H1   0.569  1.00  
 NGLH  H2   0.569  1.00  

@@ -339,6 +339,25 @@ class Forcefield:
                 radius = atom.radius
         return charge, radius
 
+    def get_residue_params(self, residue, atomname):
+        """Get the charge and radius for an atom of a residue.
+
+        Unlike :func:`get_params`, this takes the residue object so that
+        force fields whose parameters depend on the residue's protonation
+        site can select the matching parameters.
+
+        :param residue:  the residue containing the atom
+        :type residue:  Residue
+        :param atomname:  the canonical atom name
+        :type atomname:  str
+        :return:  (charge of the atom, radius of the atom)
+        :rtype:  (float, float)
+        """
+        resname = getattr(residue, "ffname", residue.name)
+        if self.name.lower() == "peoepb":
+            resname, atomname = self.get_peoepb_params(residue, atomname)
+        return self.get_params(resname, atomname)
+
     def get_params1(self, residue, name):
         """Get the charge and radius parameters for an atom in a residue.
 
@@ -377,6 +396,37 @@ class Forcefield:
             charge = atom.charge
             radius = atom.radius
         return charge, radius
+
+    @classmethod
+    def get_peoepb_params(cls, residue, name):
+        """Map an acid atom onto the PEOEPB parameters for its proton site.
+
+        PEOEPB parameterizes each acid with its proton on one fixed oxygen:
+        ``OD2`` of ASH/CASH/NASH and ``OE1`` of GLH/CGLH/NGLH.  The hydrogen
+        optimizer can instead select the other carboxylate oxygen in the
+        tautomer, and the two oxygens then exchange their chemical roles:
+        the protonated oxygen keeps the -0.556 e parameter and the bare
+        oxygen the -0.301 e parameter.  Swap the oxygen and proton names so
+        the charges follow the actual proton placement.
+
+        :param residue:  the residue containing the atom
+        :type residue:  Residue
+        :param name:  the canonical atom name
+        :type name:  str
+        :return:  (force field name of residue, force field name of atom)
+        :rtype:  (str, str)
+        """
+        resname = getattr(residue, "ffname", residue.name)
+        atomname = name
+        if resname in ("ASH", "CASH", "NASH") and "HD1" in residue.map:
+            # The default ASP parameterization has HD2 on OD2.
+            swaps = {"HD1": "HD2", "HD2": "HD1", "OD1": "OD2", "OD2": "OD1"}
+        elif resname in ("GLH", "CGLH", "NGLH") and "HE2" in residue.map:
+            # The default GLU parameterization has HE1 on OE1.
+            swaps = {"HE1": "HE2", "HE2": "HE1", "OE1": "OE2", "OE2": "OE1"}
+        else:
+            return resname, atomname
+        return resname, swaps.get(atomname, atomname)
 
     @classmethod
     def get_amber_params(cls, residue, name):

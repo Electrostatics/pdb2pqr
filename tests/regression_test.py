@@ -346,3 +346,47 @@ def test_peoepb_terminal_acid_charges(
     assert charges[protonated] < charges[bare]
     residue_charge = sum(charges.values())
     assert residue_charge == pytest.approx(round(residue_charge), abs=1e-6)
+
+
+def test_peoepb_userff_keeps_custom_parameters(tmp_path):
+    """A --userff override is not remapped by the built-in PEOEPB fix.
+
+    The protonation-site mapping only applies to the bundled PEOEPB
+    parameters; custom parameter files must keep their own atom names,
+    charges and radii.
+    """
+    output_pqr = tmp_path / "1AJJ_userff.pqr"
+    common.run_pdb2pqr_for_tests(
+        args=(
+            "--log-level=INFO --whitespace --drop-water --ff=PEOEPB "
+            "--userff=pdb2pqr/dat/AMBER.DAT "
+            "--usernames=pdb2pqr/dat/AMBER.names --with-ph=2 "
+            "--titration-state-method=propka"
+        ),
+        input_pdb=common.DATA_DIR / "1AJJ.pdb",
+        output_pqr=output_pqr.name,
+        tmp_path=tmp_path,
+    )
+
+    total = 0.0
+    residue = {}
+    with output_pqr.open(encoding="utf-8") as pqr_file:
+        for line in pqr_file:
+            atom = Atom.from_pqr_line(line)
+            if atom is None:
+                continue
+            total += atom.charge
+            if atom.res_seq == 9:
+                residue[atom.name] = (atom.charge, atom.radius)
+
+    assert total == pytest.approx(4.0, abs=1e-6)
+    # AMBER's GLH parameters, looked up directly (no PEOEPB site mapping).
+    he2_charge, he2_radius = residue["HE2"]
+    assert he2_charge == pytest.approx(0.4641)
+    assert he2_radius == pytest.approx(0.0)
+    oe1_charge, oe1_radius = residue["OE1"]
+    assert oe1_charge == pytest.approx(-0.5838)
+    assert oe1_radius == pytest.approx(1.6612)
+    oe2_charge, oe2_radius = residue["OE2"]
+    assert oe2_charge == pytest.approx(-0.6511)
+    assert oe2_radius == pytest.approx(1.7210)

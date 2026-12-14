@@ -847,13 +847,10 @@ class Biomolecule:
         misslist = []
         hitlist = []
         for residue in self.residues:
-            if isinstance(residue, (aa.Amino, aa.WAT, na.Nucleic)):
-                resname = residue.ffname
-            else:
-                resname = residue.name
             for atom in residue.atoms:
-                atomname = atom.name
-                charge, radius = forcefield_.get_params(resname, atomname)
+                charge, radius = forcefield_.get_residue_params(
+                    residue, atom.name
+                )
                 if charge is not None and radius is not None:
                     atom.ffcharge = charge
                     atom.radius = radius

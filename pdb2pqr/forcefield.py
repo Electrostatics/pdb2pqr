@@ -195,6 +195,10 @@ class Forcefield:
         """
         self.map = {}
         self.name = str(ff_name)
+        # Whether the parameters came from a --userff override rather than the
+        # bundled force field data.  Built-in force field semantics must not be
+        # applied to custom parameter files.
+        self.user_defined = userff is not None
         defpath = ""
         defpath = io.test_dat_file(ff_name) if userff is None else userff
         with open(defpath, encoding="utf-8") as ff_file:
@@ -344,7 +348,8 @@ class Forcefield:
 
         Unlike :func:`get_params`, this takes the residue object so that
         force fields whose parameters depend on the residue's protonation
-        site can select the matching parameters.
+        site can select the matching parameters.  Built-in force field
+        semantics are not applied to custom ``--userff`` parameters.
 
         :param residue:  the residue containing the atom
         :type residue:  Residue
@@ -354,7 +359,7 @@ class Forcefield:
         :rtype:  (float, float)
         """
         resname = getattr(residue, "ffname", residue.name)
-        if self.name.lower() == "peoepb":
+        if self.name.lower() == "peoepb" and not self.user_defined:
             resname, atomname = self.get_peoepb_params(residue, atomname)
         return self.get_params(resname, atomname)
 

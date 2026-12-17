@@ -270,7 +270,7 @@ def split_input(filename):
         )
         raise RuntimeError(errstr)
     base_pqr_name = Path(filename).stem
-    for iproc in int(range(nproc)):
+    for iproc in range(nproc):
         outname = base_pqr_name + f"-PE{iproc}.in"
         outtext = text.replace("mg-para\n", f"mg-para\n    async {iproc}\n")
         with open(outname, "w") as outfile:

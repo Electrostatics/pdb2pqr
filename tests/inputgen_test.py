@@ -5,7 +5,11 @@ were left untested when the ``Psize.getSmallest()`` removal broke the
 parallel-focusing caller (see issue #492 and PR #474).
 """
 
-from pdb2pqr.inputgen import Elec
+import sys
+
+import pytest
+
+from pdb2pqr.inputgen import Elec, main
 from pdb2pqr.psize import Psize
 
 
@@ -76,3 +80,34 @@ def test_serialized_auto_has_focusing_directives():
     assert "cglen" in text
     assert "fglen" in text
     assert "pdime" not in text
+
+
+def test_split_parallel_input(tmp_path, monkeypatch):
+    """Write one async input per processor and preserve the original."""
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "grid.in"
+    text = "elec\n    mg-para\n    pdime 2 1 2\nend\nquit\n"
+    source.write_text(text)
+    monkeypatch.setattr(sys, "argv", ["inputgen", "--split", str(source)])
+
+    main()
+
+    assert source.read_text() == text
+    assert len(list(tmp_path.glob("grid-PE*.in"))) == 4
+    for rank in range(4):
+        output = tmp_path / f"grid-PE{rank}.in"
+        assert output.read_text() == (
+            f"elec\n    mg-para\n    async {rank}\n    pdime 2 1 2\nend\nquit\n"
+        )
+
+
+def test_split_requires_pdime(tmp_path, monkeypatch):
+    """Reject a serial input without writing any processor files."""
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "serial.in"
+    source.write_text("elec\n    mg-auto\nend\nquit\n")
+    monkeypatch.setattr(sys, "argv", ["inputgen", "--split", str(source)])
+
+    with pytest.raises(RuntimeError, match="not a valid APBS parallel input"):
+        main()
+    assert not list(tmp_path.glob("serial-PE*.in"))

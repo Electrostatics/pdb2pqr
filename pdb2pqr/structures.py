@@ -278,8 +278,12 @@ class Atom:
         outstr += str.rjust(tstr, 5)[:5]
         outstr += " "
         tstr = self.name
-        if len(tstr) == 4 or len(tstr.strip("FLIP")) == 4:
-            outstr += str.ljust(tstr, 4)[:4]
+        long_name = len(tstr) == 4 or len(tstr.strip("FLIP")) == 4
+        # A 4-character atom name beside a 4-character residue name needs a
+        # separator; borrow it from the padding before the x coordinate.
+        borrow = pqr_safe and long_name and len(self.res_name) == 4
+        if long_name:
+            outstr += str.ljust(tstr, 4)[:4] + (" " if borrow else "")
         elif pqr_safe and len(tstr) == 3 and len(self.res_name) == 4:
             # Keep four-character PQR residue names whitespace-delimited while
             # preserving the width of the atom-name field.
@@ -296,7 +300,8 @@ class Atom:
         outstr += str.ljust(tstr, 1)[:1]
         tstr = f"{self.res_seq:d}"
         outstr += str.rjust(tstr, 4)[:4]
-        outstr += f"{self.ins_code}   " if self.ins_code != "" else "    "
+        pad = "  " if borrow else "   "
+        outstr += f"{self.ins_code}{pad}" if self.ins_code != "" else f" {pad}"
         tstr = f"{self.x:8.3f}"
         outstr += str.ljust(tstr, 8)[:8]
         tstr = f"{self.y:8.3f}"

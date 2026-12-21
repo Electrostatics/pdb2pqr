@@ -333,12 +333,14 @@ class Debump:
             # Also ignore if this is a donor/acceptor pair
             if (
                 atom.is_hydrogen
+                and len(atom.bonds) != 0
                 and atom.bonds[0].hdonor
                 and closeatom.hacceptor
             ):
                 continue
             if (
                 closeatom.is_hydrogen
+                and len(closeatom.bonds) != 0
                 and closeatom.bonds[0].hdonor
                 and atom.hacceptor
             ):

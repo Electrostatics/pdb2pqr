@@ -6,7 +6,6 @@ http://www.tripos.com/index.php?family=modules,SimplePage,,,&page=sup_mol2&s=0
 
 import logging
 from collections import OrderedDict
-from itertools import combinations
 
 from numpy import array
 from numpy.linalg import norm
@@ -443,14 +442,14 @@ class Mol2Molecule:
                 rings = self.find_new_rings([atom_name], rings, adj=adj)
         # Prune rings that are products of other rings
         # TODO - testing on molecules like phenalene shows that this is broken
-        ring_sets = []
-        for i in range(2, len(rings) + 1):
-            for combo in combinations(rings, i):
-                ring_set = set().union(*combo)
-                ring_sets.append(ring_set)
+        # A ring is a union of rings only if another ring lies within it
+        atom_sets = {ring: set(ring) for ring in rings}
         for ring in rings:
-            ring_set = set(ring)
-            if ring_set in ring_sets:
+            if any(
+                atoms <= atom_sets[ring]
+                for other, atoms in atom_sets.items()
+                if other != ring
+            ):
                 _LOGGER.debug(f"Fused ring: {ring}")
             else:
                 _LOGGER.debug(f"Unfused ring: {ring}")

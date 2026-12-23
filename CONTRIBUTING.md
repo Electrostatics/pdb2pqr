@@ -38,6 +38,17 @@ uv pip compile pyproject.toml requirements-ci.in \
   --output-file requirements-ci.txt
 ```
 
+### Build the documentation
+
+The documentation workflow and Read the Docs use Python 3.13 and a separate set of dependencies from the package test suite.
+From the repository root, run these commands in a Python 3.13 virtual environment:
+
+```bash
+python -m pip install -r docs/requirements.txt
+python -m sphinx -b html docs/source docs/_build/html -W
+python -m sphinx -b text docs/source docs/_build/text -W
+```
+
 ## Do not submit messy code
 
 Install the development dependencies and Git pre-commit hook once per clone:

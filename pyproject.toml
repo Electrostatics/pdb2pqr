@@ -73,8 +73,6 @@ test = [
   "pandas >= 1.0",
   "pytest",
   "testfixtures",
-  "sphinx",
-  "sphinx-rtd-theme",
 ]
 
 [project.urls]

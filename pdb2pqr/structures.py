@@ -261,7 +261,7 @@ class Atom:
         atom.radius = float(words.pop(0))
         return atom
 
-    def get_common_string_rep(self, chainflag=False, pqr_safe=False):
+    def get_common_string_rep(self, chainflag=False):
         """Returns a string of the common column of the new atom type.
 
         Uses the :class:`ATOM` string output but changes the first field to
@@ -278,30 +278,20 @@ class Atom:
         outstr += str.rjust(tstr, 5)[:5]
         outstr += " "
         tstr = self.name
-        long_name = len(tstr) == 4 or len(tstr.strip("FLIP")) == 4
-        # A 4-character atom name beside a 4-character residue name needs a
-        # separator; borrow it from the padding before the x coordinate.
-        borrow = pqr_safe and long_name and len(self.res_name) == 4
-        if long_name:
-            outstr += str.ljust(tstr, 4)[:4] + (" " if borrow else "")
-        elif pqr_safe and len(tstr) == 3 and len(self.res_name) == 4:
-            # Keep four-character PQR residue names whitespace-delimited while
-            # preserving the width of the atom-name field.
-            outstr += str.ljust(tstr, 3)[:3] + " "
-        else:
-            outstr += " " + str.ljust(tstr, 3)[:3]
-        tstr = self.res_name
-        if len(tstr) == 4:
+        if len(tstr) == 4 or len(tstr.strip("FLIP")) == 4:
             outstr += str.ljust(tstr, 4)[:4]
         else:
             outstr += " " + str.ljust(tstr, 3)[:3]
-        outstr += " "
+        # The residue name fills the four-character field in columns 18-21,
+        # after the blank in column 17.  Three-character names keep their
+        # trailing blank, so the chain column stays at column 22 for both.
+        tstr = self.res_name
+        outstr += " " + str.ljust(tstr, 4)[:4]
         tstr = self.chain_id if chainflag else ""
         outstr += str.ljust(tstr, 1)[:1]
         tstr = f"{self.res_seq:d}"
         outstr += str.rjust(tstr, 4)[:4]
-        pad = "  " if borrow else "   "
-        outstr += f"{self.ins_code}{pad}" if self.ins_code != "" else f" {pad}"
+        outstr += f"{self.ins_code}   " if self.ins_code != "" else "    "
         tstr = f"{self.x:8.3f}"
         outstr += str.ljust(tstr, 8)[:8]
         tstr = f"{self.y:8.3f}"
@@ -323,7 +313,7 @@ class Atom:
         :return:  string with ATOM/HETATM field set appropriately
         :rtype:  str
         """
-        outstr = self.get_common_string_rep(chainflag=chainflag, pqr_safe=True)
+        outstr = self.get_common_string_rep(chainflag=chainflag)
         ffcharge = (
             f"{self.ffcharge:.4f}" if self.ffcharge is not None else "0.0000"
         )

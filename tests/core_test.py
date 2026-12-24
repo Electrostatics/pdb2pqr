@@ -189,6 +189,39 @@ def test_charmm_four_character_names_round_trip(tmp_path):
     }
 
 
+def test_charmm_four_character_residue_names_are_aligned(tmp_path):
+    """CHARMM residue names such as GLUP and DISU keep PDB/PQR columns (#332)."""
+    args = (
+        "--log-level=INFO --ff=CHARMM --ffout=CHARMM --drop-water "
+        "--with-ph=2 --titration-state-method=propka"
+    )
+    output_pqr = tmp_path / "1AJJ_pH2.pqr"
+    common.run_pdb2pqr_for_tests(
+        args=args,
+        input_pdb=common.DATA_DIR / "1AJJ.pdb",
+        output_pqr=output_pqr.name,
+        tmp_path=tmp_path,
+    )
+
+    four_char_atoms = set()
+    for line in output_pqr.read_text(encoding="utf-8").splitlines():
+        if not line.startswith(("ATOM  ", "HETATM")):
+            continue
+        assert len(line) == 69
+        fields = line.split()
+        # The residue name starts in column 18 and the coordinates are in
+        # their fixed columns, so whitespace and fixed-column readers agree.
+        assert fields[2] == line[12:16].strip()
+        assert fields[3] == line[17:21].strip()
+        assert float(fields[-5]) == pytest.approx(float(line[30:38]))
+        if len(line[17:21].strip()) == 4:
+            four_char_atoms.add((line[17:21].strip(), line[12:16].strip()))
+
+    assert {("GLUP", "OE1"), ("GLUP", "OE2"), ("DISU", "1CB")} <= (
+        four_char_atoms
+    )
+
+
 @pytest.mark.parametrize(
     "input_pdb, expected_pqr",
     [pytest.param("cterm_hid.pdb", "cterm_hid_out.pqr", id="C-terminal HID")],

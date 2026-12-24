@@ -573,3 +573,158 @@ def test_created_water_atom_keeps_the_hetatm_record(tmp_path):
     assert atom.type == "HETATM"
     assert atom.charge == ""
     assert residue.get_atom("O") in atom.bonds
+
+
+def _nucleic_heavy_atoms(
+    defn, resname, shift_x=0.0, *, use_v3_phosphate=True, skip=()
+):
+    """Return heavy-atom tuples for a nucleic acid residue from definitions."""
+    ref = defn.map[resname]
+    atoms = []
+    for name, atom in ref.map.items():
+        if name.startswith("H") or name in skip:
+            continue
+        out_name = name
+        if use_v3_phosphate and name == "O1P":
+            out_name = "OP1"
+        elif use_v3_phosphate and name == "O2P":
+            out_name = "OP2"
+        x, y, z = atom.coords
+        atoms.append((out_name, x + shift_x, y, z))
+    return atoms
+
+
+@pytest.mark.parametrize(
+    "res5, res3",
+    [("DG", "DC"), ("RG", "RC")],
+)
+@pytest.mark.parametrize("use_v3_phosphate", [True, False])
+def test_set_termini_removes_5term_phosphate_oxygens(
+    tmp_path, res5, res3, use_v3_phosphate
+):
+    """5TERM removes OP1/OP2 as well as legacy O1P/O2P on 5' termini (#392)."""
+    defn = biomolecule.io.get_definitions()
+    mol = _generated_biomolecule(
+        tmp_path,
+        [
+            (
+                res5,
+                2,
+                _nucleic_heavy_atoms(
+                    defn, res5, 0.0, use_v3_phosphate=use_v3_phosphate
+                ),
+            ),
+            (
+                res3,
+                3,
+                _nucleic_heavy_atoms(
+                    defn, res3, 6.0, use_v3_phosphate=use_v3_phosphate
+                ),
+            ),
+        ],
+        filename=f"{res5}_{res3}_{use_v3_phosphate}.pdb",
+    )
+
+    mol.set_termini()
+
+    first, second = mol.residues
+    assert first.is5term
+    for atom_name in ("P", "OP1", "OP2", "O1P", "O2P"):
+        assert not first.has_atom(atom_name)
+    assert first.has_atom("O5'")
+    assert first.has_atom("C5'")
+
+    assert second.is3term
+    assert second.has_atom("P")
+    expected_oxygens = ("OP1", "OP2") if use_v3_phosphate else ("O1P", "O2P")
+    for atom_name in expected_oxygens:
+        assert second.has_atom(atom_name)
+
+
+def test_set_termini_removes_5term_op1_op2_when_phosphorus_absent(tmp_path):
+    """5TERM still strips dangling OP1/OP2 when P is already missing (#392)."""
+    defn = biomolecule.io.get_definitions()
+    mol = _generated_biomolecule(
+        tmp_path,
+        [
+            (
+                "DG",
+                2,
+                _nucleic_heavy_atoms(
+                    defn, "DG", 0.0, use_v3_phosphate=True, skip=("P",)
+                ),
+            ),
+            (
+                "DC",
+                3,
+                _nucleic_heavy_atoms(defn, "DC", 6.0, use_v3_phosphate=True),
+            ),
+        ],
+        filename="dg_no_p.pdb",
+    )
+
+    mol.set_termini()
+
+    first = mol.residues[0]
+    assert first.is5term
+    assert not first.has_atom("OP1")
+    assert not first.has_atom("OP2")
+    assert first.has_atom("O5'")
+
+
+def test_repair_heavy_drops_extra_op1_op2_when_absent_from_reference(tmp_path):
+    """repair_heavy removes OP1/OP2 if the residue topology omits O1P/O2P."""
+    defn = biomolecule.io.get_definitions()
+    dg_atoms = _nucleic_heavy_atoms(
+        defn, "DG", 0.0, use_v3_phosphate=True, skip=("P", "O6")
+    )
+    dc_atoms = _nucleic_heavy_atoms(defn, "DC", 6.0, use_v3_phosphate=True)
+    mol = _generated_biomolecule(
+        tmp_path,
+        [("DG", 2, dg_atoms), ("DC", 3, dc_atoms)],
+        filename="dg5_repair.pdb",
+    )
+    # Assign the 5'-terminal reference (which omits P, O1P, O2P) directly
+    # without stripping atoms first, to verify repair_heavy enforces topology.
+    first, second = mol.residues
+    first.reference = defn.map["DG5"]
+    assert first.has_atom("OP1")
+    assert first.has_atom("OP2")
+
+    mol.repair_heavy()
+
+    assert not first.has_atom("OP1")
+    assert not first.has_atom("OP2")
+    # Non-terminal residue retains its valid PDB v3 phosphate oxygens.
+    assert second.has_atom("OP1")
+    assert second.has_atom("OP2")
+
+
+def test_charmm_5term_nucleic_with_op1_op2_has_integer_charge(tmp_path):
+    """CHARMM preparation of 5'-terminal DNA with OP1/OP2 succeeds (#392)."""
+    defn = biomolecule.io.get_definitions()
+    lines = []
+    serial = 1
+    for resname, res_seq, shift_x in (("DG", 2, 0.0), ("DC", 3, 6.0)):
+        for atomname, x, y, z in _nucleic_heavy_atoms(
+            defn, resname, shift_x, use_v3_phosphate=True
+        ):
+            lines.append(
+                _atom_line(serial, atomname, resname, res_seq, x, y, z)
+            )
+            serial += 1
+    pdb_path = tmp_path / "dna_v3.pdb"
+    pdb_path.write_text("".join(lines) + "TER\nEND\n", encoding="utf-8")
+    pqr_path = tmp_path / "dna_v3.pqr"
+
+    main.run_pdb2pqr(["--ff=CHARMM", str(pdb_path), str(pqr_path)])
+
+    pqr_atoms = [
+        line.split()
+        for line in pqr_path.read_text(encoding="utf-8").splitlines()
+        if line.startswith("ATOM")
+    ]
+    res2_names = {parts[2] for parts in pqr_atoms if parts[4] == "2"}
+    res3_names = {parts[2] for parts in pqr_atoms if parts[4] == "3"}
+    assert {"P", "OP1", "OP2", "O1P", "O2P"}.isdisjoint(res2_names)
+    assert {"P", "OP1", "OP2"}.issubset(res3_names)

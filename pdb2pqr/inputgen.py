@@ -14,6 +14,15 @@ from .config import TITLE_STR
 
 _LOGGER = logging.getLogger(__name__)
 
+# APBS ELEC method written for each ``--method`` choice.  ``async`` is a
+# parallel focusing calculation with one input file per processor.
+ELEC_METHODS = {
+    "para": "mg-para",
+    "auto": "mg-auto",
+    "manual": "mg-manual",
+    "async": "mg-para",
+}
+
 
 class Elec:
     """An object for the ELEC section of an APBS input file."""
@@ -306,7 +315,7 @@ def build_parser():
     parse.add_argument(
         "--method",
         help=("force output file to write a specific APBS ELEC method."),
-        choices=["para", "auto", "manual", "async"],
+        choices=list(ELEC_METHODS),
     )
     parse.add_argument(
         "--cfac",
@@ -367,7 +376,10 @@ def build_parser():
         ),
     )
     parse.add_argument(
-        "--istrng", help="Ionic strength (M); Na+ and Cl- ions will be used"
+        "--istrng",
+        default=0.0,
+        type=float,
+        help="Ionic strength (M); Na+ and Cl- ions will be used",
     )
     parse.add_argument("filename")
     return parse
@@ -377,17 +389,28 @@ def main():
     """Main driver"""
     parser = build_parser()
     args = parser.parse_args()
-    size = psize.Psize()
+    size = psize.Psize(
+        cfac=args.cfac,
+        fadd=args.fadd,
+        space=args.space,
+        gmemfac=args.gmemfac,
+        gmemceil=args.gmemceil,
+        ofrac=args.ofrac,
+        redfac=args.redfac,
+    )
     filename = args.filename
     if args.split:
         split_input(filename)
     else:
         size.run_psize(filename)
+        # Without --method, Elec picks mg-auto or mg-para from the memory
+        # ceiling.
+        method = ELEC_METHODS.get(args.method, "")
         input_ = Input(
             filename,
             size,
-            args.method,
-            args.asynch,
+            method,
+            args.asynch or args.method == "async",
             args.istrng,
             potdx=args.potdx,
         )

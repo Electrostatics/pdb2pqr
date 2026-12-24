@@ -63,6 +63,105 @@ def test_print_pdb_rejects_unrepresentable_atoms(tmp_path, atoms, reason):
     assert not output.exists()
 
 
+@pytest.mark.parametrize(
+    ("name", "res_name"),
+    [
+        ("N", "GLU"),
+        ("CA", "GLU"),
+        ("OE1", "GLU"),
+        ("N", "GLUP"),
+        ("CG", "GLUP"),
+        ("OE1", "GLUP"),
+        ("1CB", "DISU"),
+        ("H5''", "5TER"),
+    ],
+)
+def test_pqr_output_keeps_standard_columns_for_four_character_residues(
+    name, res_name
+):
+    """Four-character residue names stay in columns 18-21 when chain is omitted."""
+    atom = _make_atom(serial=855, chain_id="P", res_seq=54, x=12.441)
+    atom.name = name
+    atom.res_name = res_name
+    atom.y = 4.942
+    atom.z = -21.757
+    atom.ffcharge = -0.55
+    atom.radius = 1.7
+
+    line = atom.get_pqr_string()
+
+    assert len(line) == 69
+    assert line[0:6] == "ATOM  "
+    assert line[6:11] == "  855"
+    assert line[11] == " "
+    expected_name = (
+        name.ljust(4)[:4] if len(name) == 4 else " " + name.ljust(3)[:3]
+    )
+    assert line[12:16] == expected_name
+    assert line[16] == " "
+    assert line[17:21] == res_name.ljust(4)[:4]
+    assert line[21] == " "
+    assert line[22:26] == "  54"
+    assert line[26:30] == "    "
+    assert line[30:38] == "  12.441"
+    assert line[38:46] == "   4.942"
+    assert line[46:54] == " -21.757"
+    assert line[54:62] == " -0.5500"
+    assert line[62:69] == " 1.7000"
+
+
+@pytest.mark.parametrize(
+    ("name", "res_name"),
+    [
+        ("N", "GLUP"),
+        ("CG", "GLUP"),
+        ("OE1", "GLUP"),
+        ("1CB", "DISU"),
+        ("H5''", "5TER"),
+    ],
+)
+def test_pqr_output_round_trips_chain_after_four_character_residue(
+    name, res_name
+):
+    """A chain ID stays a separate token after a four-character residue name."""
+    atom = _make_atom(serial=855, chain_id="P", res_seq=54, x=12.441)
+    atom.name = name
+    atom.res_name = res_name
+    atom.y = 4.942
+    atom.z = -21.757
+    atom.ffcharge = -0.55
+    atom.radius = 1.7
+
+    line = atom.get_pqr_string(chainflag=True)
+
+    assert len(line) == 69
+    expected_name = (
+        name.ljust(4)[:4] if len(name) == 4 else " " + name.ljust(3)[:3]
+    )
+    assert line[12:16] == expected_name
+    assert line[16] == " "
+    assert line[17:21] == res_name.ljust(4)[:4]
+    assert line[21] == " "
+    assert line[22] == "P"
+    assert line[23:27] == "  54"
+    assert line[27:30] == "   "
+    assert line[30:38] == "  12.441"
+    assert line[54:62] == " -0.5500"
+    assert line[62:69] == " 1.7000"
+    assert line.split()[2:6] == [name, res_name, "P", "54"]
+
+    parsed = Atom.from_pqr_line(line)
+    assert parsed.name == name
+    assert parsed.res_name == res_name
+    assert parsed.chain_id == "P"
+    assert parsed.res_seq == 54
+    assert parsed.x == pytest.approx(12.441)
+    assert parsed.y == pytest.approx(4.942)
+    assert parsed.z == pytest.approx(-21.757)
+    assert parsed.charge == pytest.approx(-0.55)
+    assert parsed.radius == pytest.approx(1.7)
+
+
 def test_print_pdb_writes_representable_atoms(tmp_path):
     """Representable atoms continue to use fixed-column PDB output."""
     output = tmp_path / "output.pdb"

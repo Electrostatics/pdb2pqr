@@ -278,30 +278,29 @@ class Atom:
         outstr += str.rjust(tstr, 5)[:5]
         outstr += " "
         tstr = self.name
-        long_name = len(tstr) == 4 or len(tstr.strip("FLIP")) == 4
-        # A 4-character atom name beside a 4-character residue name needs a
-        # separator; borrow it from the padding before the x coordinate.
-        borrow = pqr_safe and long_name and len(self.res_name) == 4
-        if long_name:
-            outstr += str.ljust(tstr, 4)[:4] + (" " if borrow else "")
-        elif pqr_safe and len(tstr) == 3 and len(self.res_name) == 4:
-            # Keep four-character PQR residue names whitespace-delimited while
-            # preserving the width of the atom-name field.
-            outstr += str.ljust(tstr, 3)[:3] + " "
-        else:
-            outstr += " " + str.ljust(tstr, 3)[:3]
-        tstr = self.res_name
-        if len(tstr) == 4:
+        if len(tstr) == 4 or len(tstr.strip("FLIP")) == 4:
             outstr += str.ljust(tstr, 4)[:4]
         else:
             outstr += " " + str.ljust(tstr, 3)[:3]
-        outstr += " "
-        tstr = self.chain_id if chainflag else ""
-        outstr += str.ljust(tstr, 1)[:1]
+        # The residue name fills the four-character field in columns 18-21,
+        # after the blank in column 17; three-character names keep their
+        # trailing blank.  A four-character residue next to a chain ID fills
+        # the blank before it, so PQR output (whitespace-delimited) inserts a
+        # separator and borrows the last padding column before x to keep the
+        # record 69 columns wide.
+        tstr = self.res_name
+        outstr += " " + str.ljust(tstr, 4)[:4]
+        chain = self.chain_id if chainflag else ""
+        chain_sep = pqr_safe and bool(chain) and len(self.res_name) >= 4
+        if chain_sep:
+            outstr += " "
+        outstr += str.ljust(chain, 1)[:1]
         tstr = f"{self.res_seq:d}"
         outstr += str.rjust(tstr, 4)[:4]
-        pad = "  " if borrow else "   "
-        outstr += f"{self.ins_code}{pad}" if self.ins_code != "" else f" {pad}"
+        if chain_sep:
+            outstr += f"{self.ins_code}  " if self.ins_code != "" else "   "
+        else:
+            outstr += f"{self.ins_code}   " if self.ins_code != "" else "    "
         tstr = f"{self.x:8.3f}"
         outstr += str.ljust(tstr, 8)[:8]
         tstr = f"{self.y:8.3f}"

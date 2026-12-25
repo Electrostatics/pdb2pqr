@@ -199,6 +199,23 @@ class Mol2Atom:
         return self.type.split(".")[0].upper()
 
     @property
+    def is_carbocation(self):
+        """Check for the central carbon of a guanidinium group.
+
+        This carbon carries the charge of the group and all its bonds count as
+        single bonds.  Some programs also use the C.cat type for neutral
+        guanidine, which has a nitrogen with only two bonded atoms.
+
+        :return:  whether this atom is a guanidinium carbon
+        :rtype:  bool
+        """
+        return self.type == "C.cat" and all(
+            len(atom.bonded_atoms) > 2
+            for atom in self.bonded_atoms
+            if atom.element == "N"
+        )
+
+    @property
     def bond_order(self):
         """Total number of electrons in bonds with other atoms.
 
@@ -208,7 +225,9 @@ class Mol2Atom:
         order = 0
         num_aromatic = 0
         for bond in self.bonds:
-            if bond.type == "single":
+            if bond.type == "single" or any(
+                atom.is_carbocation for atom in bond.atoms
+            ):
                 order += 1
             elif bond.type == "double":
                 order += 2
@@ -274,7 +293,7 @@ class Mol2Atom:
             # CO2 bond orders are hardly ever set correctly in MOL2
             formal_charge = 0
         elif (
-            (self.type in ["N.3"])
+            (self.type in ["N.2", "N.3"])
             and (bond_order == 4)
             and (formal_charge == -1)
         ):

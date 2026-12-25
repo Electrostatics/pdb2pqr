@@ -52,6 +52,46 @@ def test_peoe_charges():
     assert_almost_equal(test_charges, CHARGES_1HPX, verbose=True)
 
 
+@pytest.mark.parametrize(
+    "carbon, groups, expected",
+    [
+        ("C.cat", [("N.pl3", "2", 2), *[("N.pl3", "1", 2)] * 2], 1),
+        ("C.cat", [("N.2", "2", 2), *[("N.pl3", "1", 2)] * 2], 1),
+        ("C.cat", [("N.pl3", "ar", 2)] * 3, 1),
+        ("C.cat", [("N.2", "2", 1), *[("N.pl3", "1", 2)] * 2], 0),
+        ("C.2", [("N.2", "2", 2), ("N.pl3", "1", 2), ("H", "1", 0)], 1),
+    ],
+    ids=[
+        "guanidinium",
+        "guanidinium N.2",
+        "guanidinium ar",
+        "guanidine",
+        "formamidinium",
+    ],
+)
+def test_guanidinium_charge(carbon, groups, expected):
+    """Total charges of cations and equal charges of equivalent NH2 groups."""
+    types, bonds = [carbon], []
+    for atom_type, bond_type, num_hydrogen in groups:
+        types.append(atom_type)
+        center = len(types)
+        bonds.append(f"1 {center} {bond_type}")
+        for _ in range(num_hydrogen):
+            types.append("H")
+            bonds.append(f"{center} {len(types)} 1")
+    lines = ["@<TRIPOS>ATOM"]
+    lines += [f"{i} X{i} {i} 0 0 {t} 1 LIG 0" for i, t in enumerate(types, 1)]
+    lines.append("@<TRIPOS>BOND")
+    lines += [f"{i} {bond}" for i, bond in enumerate(bonds, 1)]
+    ligand = Mol2Molecule()
+    ligand.read(StringIO("\n".join(lines)))
+    ligand.assign_parameters()
+    atoms = ligand.atoms.values()
+    assert sum(atom.charge for atom in atoms) == pytest.approx(expected)
+    amino = [atom.charge for atom in atoms if atom.type == "N.pl3"]
+    assert amino == pytest.approx([amino[0]] * len(amino))
+
+
 @pytest.mark.parametrize("input_mol2", ALL_LIGANDS)
 def test_assign_parameters(input_mol2):
     """Tests to break basic ligand functionality."""

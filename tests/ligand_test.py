@@ -1,6 +1,7 @@
 """Tests for ligand functionality."""
 
 import logging
+from io import StringIO
 from math import isclose
 from pathlib import Path
 
@@ -178,6 +179,23 @@ def test_rings(input_mol2):
         if atom.num_rings > 0:
             str_ = f"{atom.num_rings} rings: {atom}"
             _LOGGER.debug(str_)
+
+
+def test_rings_linearly_fused():
+    """Find the seven six-membered rings of heptacene."""
+    columns = 15  # carbon atoms in each of the two parallel chains
+    lines = ["@<TRIPOS>ATOM"]
+    for row in range(2):
+        for col in range(columns):
+            num = row * columns + col + 1
+            lines.append(f"{num} C{num} {col} {row} 0 C.ar 1 LIG 0")
+    bonds = [(i, i + 1) for i in range(1, 2 * columns) if i != columns]
+    bonds += [(i, i + columns) for i in range(1, columns + 1, 2)]
+    lines.append("@<TRIPOS>BOND")
+    lines += [f"{n} {a} {b} ar" for n, (a, b) in enumerate(bonds, 1)]
+    ligand = Mol2Molecule()
+    ligand.read(StringIO("\n".join(lines)))
+    assert [len(ring) for ring in ligand.rings] == [6] * 7
 
 
 @pytest.mark.parametrize("input_pdb", ["1HPX"], ids=str)

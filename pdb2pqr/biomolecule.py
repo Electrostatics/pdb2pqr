@@ -22,14 +22,6 @@ from .config import BONDED_SS_LIMIT, PEPTIDE_DIST, RNA_MAPPING
 _LOGGER = logging.getLogger(__name__)
 _LOGGER.addFilter(io.DuplicateFilter())
 
-# PDB v3 phosphate oxygen names paired with the legacy names in NA.xml/PATCHES.xml
-_PHOSPHATE_OXYGEN_ALIASES = {
-    "O1P": "OP1",
-    "OP1": "O1P",
-    "O2P": "OP2",
-    "OP2": "O2P",
-}
-
 
 def pka_key(group, res_num, chain_id, ins_code=""):
     """Return an unambiguous residue key for a calculated pKa value."""
@@ -787,9 +779,6 @@ class Biomolecule:
         for remove in patch.remove:
             if remove in residue.map:
                 residue.remove_atom(remove)
-            alias = _PHOSPHATE_OXYGEN_ALIASES.get(remove)
-            if alias is not None and alias in residue.map:
-                residue.remove_atom(alias)
             if remove not in newreference.map:
                 continue
             removebonds = newreference.map[remove].bonds
@@ -1150,17 +1139,9 @@ class Biomolecule:
             atomlist = list(residue.atoms)
             for atom in atomlist:
                 atomname = atom.name
-                if (
-                    atomname in ["O1P", "OP1"]
-                    and residue.has_atom("OP1")
-                    and residue.reference.has_atom("O1P")
-                ):
+                if atomname in ["O1P", "OP1"] and residue.has_atom("OP1"):
                     continue
-                if (
-                    atomname in ["O2P", "OP2"]
-                    and residue.has_atom("OP2")
-                    and residue.reference.has_atom("O2P")
-                ):
+                if atomname in ["O2P", "OP2"] and residue.has_atom("OP2"):
                     continue
                 if not residue.reference.has_atom(atomname):
                     _LOGGER.warning(f"Extra atom {atomname} in {residue}! - ")

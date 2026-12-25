@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from pdb2pqr import aa, biomolecule, main
+from pdb2pqr import aa, biomolecule, cells, debump, main
 from pdb2pqr import utilities as util
+from pdb2pqr.config import CELL_SIZE
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
@@ -575,6 +576,72 @@ def test_created_water_atom_keeps_the_hetatm_record(tmp_path):
     assert residue.get_atom("O") in atom.bonds
 
 
+def _water_with_unknown_hydrogens():
+    """Water whose hydrogens use names the WAT topology does not know.
+
+    ``HW1`` and ``HW2`` get no reference and no bonds, and the cleanup of
+    unknown hydrogens only covers amino and nucleic acids.
+    """
+    return [
+        ("O", 0.0, 0.0, 0.0),
+        ("HW1", 0.957, 0.0, 0.0),
+        ("HW2", -0.240, 0.927, 0.0),
+    ]
+
+
+def test_closest_atom_tolerates_unbonded_water_hydrogen(tmp_path):
+    """``get_closest_atom`` must not index the bonds of a bondless hydrogen.
+
+    Its siblings ``get_bump_score_atom`` and ``find_nearby_atoms`` already
+    check for an empty bond list before reading ``bonds[0]``.
+    """
+    mol = _generated_biomolecule(
+        tmp_path,
+        [
+            ("HOH", 1, _water_with_unknown_hydrogens()),
+            ("HOH", 2, [("O", 3.0, 0.0, 0.0)]),
+        ],
+    )
+    first, second = mol.residues
+    hw1 = first.get_atom("HW1")
+    assert hw1.bonds == []
+    debumper = debump.Debump(mol)
+    debumper.cells = cells.Cells(CELL_SIZE)
+    debumper.cells.assign_cells(mol)
+    # Only amino acid atoms are returned; water neighbours are skipped.
+    # The bondless hydrogen as the neighbour of the atom being placed ...
+    assert debumper.get_closest_atom(second.get_atom("O")) is None
+    # ... and as the atom being placed.
+    assert debumper.get_closest_atom(hw1) is None
+
+
+def test_water_next_to_unknown_water_hydrogens_runs(tmp_path):
+    """A full run places hydrogens on a water beside the unknown ones."""
+    lines = (DATA_DIR / "1AJJ.pdb").read_text(encoding="utf-8").splitlines()
+    lines = [line for line in lines if not line.startswith(("END", "MASTER"))]
+    far = 60.0
+    waters = [
+        (901, _translated(_water_with_unknown_hydrogens(), far, far, far)),
+        (902, [("O", far + 3.0, far, far)]),
+    ]
+    serial = 9000
+    for res_seq, atoms in waters:
+        for name, x, y, z in atoms:
+            line = _atom_line(serial, name, "HOH", res_seq, x, y, z)
+            lines.append("HETATM" + line[6:].rstrip("\n"))
+            serial += 1
+    pdb_path = tmp_path / "1AJJ_hw.pdb"
+    pdb_path.write_text("\n".join(lines) + "\nEND\n", encoding="utf-8")
+    pqr_path = tmp_path / "out.pqr"
+    main.run_pdb2pqr(["--ff=AMBER", pdb_path, pqr_path])
+    placed = {
+        line[12:16].strip()
+        for line in pqr_path.read_text(encoding="utf-8").splitlines()
+        if line[17:20] == "HOH" and line[22:26].strip() == "902"
+    }
+    assert placed == {"O", "H1", "H2"}
+
+
 def _nucleic_heavy_atoms(
     defn, resname, shift_x=0.0, *, use_v3_phosphate=True, skip=()
 ):
@@ -670,34 +737,6 @@ def test_set_termini_removes_5term_op1_op2_when_phosphorus_absent(tmp_path):
     assert not first.has_atom("OP1")
     assert not first.has_atom("OP2")
     assert first.has_atom("O5'")
-
-
-def test_repair_heavy_drops_extra_op1_op2_when_absent_from_reference(tmp_path):
-    """repair_heavy removes OP1/OP2 if the residue topology omits O1P/O2P."""
-    defn = biomolecule.io.get_definitions()
-    dg_atoms = _nucleic_heavy_atoms(
-        defn, "DG", 0.0, use_v3_phosphate=True, skip=("P", "O6")
-    )
-    dc_atoms = _nucleic_heavy_atoms(defn, "DC", 6.0, use_v3_phosphate=True)
-    mol = _generated_biomolecule(
-        tmp_path,
-        [("DG", 2, dg_atoms), ("DC", 3, dc_atoms)],
-        filename="dg5_repair.pdb",
-    )
-    # Assign the 5'-terminal reference (which omits P, O1P, O2P) directly
-    # without stripping atoms first, to verify repair_heavy enforces topology.
-    first, second = mol.residues
-    first.reference = defn.map["DG5"]
-    assert first.has_atom("OP1")
-    assert first.has_atom("OP2")
-
-    mol.repair_heavy()
-
-    assert not first.has_atom("OP1")
-    assert not first.has_atom("OP2")
-    # Non-terminal residue retains its valid PDB v3 phosphate oxygens.
-    assert second.has_atom("OP1")
-    assert second.has_atom("OP2")
 
 
 def test_charmm_5term_nucleic_with_op1_op2_has_integer_charge(tmp_path):

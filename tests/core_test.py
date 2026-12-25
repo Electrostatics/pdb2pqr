@@ -222,6 +222,38 @@ def test_charmm_four_character_residue_names_are_aligned(tmp_path):
     )
 
 
+def test_charmm_four_character_residue_chain_round_trip(tmp_path):
+    """--keep-chain preserves chain IDs after CHARMM four-character residues."""
+    args = (
+        "--log-level=INFO --ff=AMBER --ffout=CHARMM --drop-water --keep-chain"
+    )
+    output_pqr = tmp_path / "cterm_chain.pqr"
+    common.run_pdb2pqr_for_tests(
+        args=args,
+        input_pdb=common.DATA_DIR / "cterm_hid.pdb",
+        output_pqr=output_pqr.name,
+        tmp_path=tmp_path,
+    )
+
+    for line in output_pqr.read_text(encoding="utf-8").splitlines():
+        if not line.startswith(("ATOM  ", "HETATM")):
+            continue
+        assert len(line) == 69
+        fields = line.split()
+        assert fields[2] == line[12:16].strip()
+        assert fields[3] == line[17:21].strip()
+        if len(fields[3]) == 4:
+            assert fields[4] == line[22]
+            assert fields[5] == line[23:27].strip()
+
+    with output_pqr.open(encoding="utf-8") as pqr_file:
+        atoms = io.read_pqr(pqr_file)
+    assert all(atom.chain_id == "B" for atom in atoms)
+    assert ("OT1", "CTER", "B") in {
+        (atom.name, atom.res_name, atom.chain_id) for atom in atoms
+    }
+
+
 @pytest.mark.parametrize(
     "input_pdb, expected_pqr",
     [pytest.param("cterm_hid.pdb", "cterm_hid_out.pqr", id="C-terminal HID")],

@@ -480,12 +480,18 @@ class Mol2Molecule:
                 break
             _LOGGER.debug(f"Skipping: {line.strip()}")
         duplicates = set()
+        skip = False
         for line in mol2_file:
             line = line.strip()
             if not line:
                 continue
             if "@<TRIPOS>BOND" in line:
                 break
+            if line.startswith("@<TRIPOS>"):
+                # Skip other sections; a second molecule is an error
+                skip = line != "@<TRIPOS>MOLECULE"
+            if skip:
+                continue
             words = line.split()
             if len(words) < 8:
                 err = f"Bad entry in MOL2 file: {line}"
@@ -536,14 +542,15 @@ class Mol2Molecule:
         Also sets up torsions and rings.
 
         :param mol2_file:  file-like object with MOL2 data
-        :return:  file-like object advanced to SUBSTRUCTURE section
+        :return:  file-like object advanced past the BOND section
         """
         atom_names = list(self.atoms.keys())
         for line in mol2_file:
             line = line.strip()
             if not line:
                 continue
-            if "@<TRIPOS>SUBSTRUCTURE" in line:
+            # Any other section ends the bonds; a second molecule is an error
+            if line.startswith("@<TRIPOS>") and line != "@<TRIPOS>MOLECULE":
                 break
             words = line.split()
             if len(words) < 4:

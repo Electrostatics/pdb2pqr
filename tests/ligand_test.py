@@ -152,6 +152,31 @@ def test_torsions(input_mol2):
         raise KeyError(err) from e
 
 
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("BOND", "UNITY_ATOM_ATTR\n1 1\ncharge -1\n@<TRIPOS>BOND"),
+        ("SUBSTRUCTURE", "SET"),
+        ("SUBSTRUCTURE", "CRYSIN"),
+    ],
+)
+def test_other_sections(old, new):
+    """Sections between the atoms and bonds or after the bonds are skipped."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    ligand = Mol2Molecule()
+    ligand.read(StringIO(text.replace(f"@<TRIPOS>{old}", f"@<TRIPOS>{new}")))
+    assert (len(ligand.atoms), len(ligand.bonds)) == (7, 6)
+
+
+@pytest.mark.parametrize("section", ["BOND", "SUBSTRUCTURE"])
+def test_second_molecule(section):
+    """A second molecule is an error and is not dropped silently."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    text = text.replace(f"@<TRIPOS>{section}", "@<TRIPOS>MOLECULE")
+    with pytest.raises(ValueError, match="MOLECULE"):
+        Mol2Molecule().read(StringIO(text))
+
+
 @pytest.mark.parametrize("input_mol2", ALL_LIGANDS)
 def test_rings(input_mol2):
     """Test assignment of torsion angles."""

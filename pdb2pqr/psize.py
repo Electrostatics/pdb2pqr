@@ -294,7 +294,7 @@ class Psize:
                 break
             else:
                 i = nsmall.index(max(nsmall))
-                nsmall[i] = 32 * ((nsmall[i] - 1) / 32 - 1) + 1
+                nsmall[i] = 32 * ((nsmall[i] - 1) // 32 - 1) + 1
                 if nsmall[i] <= 0:
                     _LOGGER.error(
                         "You picked a memory ceiling that is too small"
@@ -317,8 +317,8 @@ class Psize:
         """
         zofac = 1 + 2 * self.ofrac
         for i in range(3):
-            self.proc_grid[i] = ngrid[i] / float(nsmall[i])
-            if self.proc_grid[i] > 1:
+            self.proc_grid[i] = 1
+            if ngrid[i] > nsmall[i]:
                 self.proc_grid[i] = int(zofac * ngrid[i] / nsmall[i] + 1.0)
         return self.proc_grid
 

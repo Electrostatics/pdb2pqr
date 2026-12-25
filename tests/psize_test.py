@@ -117,3 +117,16 @@ def test_unparseable_atom_record(line):
     """An atom record that cannot be parsed is an error, not skipped."""
     with pytest.raises(ValueError, match="Unable to parse atom record"):
         parse(line)
+
+
+def test_parallel_solve_summary():
+    """A parallel solve summary prints whole grid and processor counts."""
+    size = parse(
+        fixed_pqr_line(0.0, 0.0, 0.0), fixed_pqr_line(200.0, 40.0, 20.0)
+    )
+    size.set_all()
+    assert size.nsmall == [225, 129, 65]
+    assert size.proc_grid == [3, 1, 1]
+    text = str(size)
+    assert "Proc. grid = 3 x 1 x 1\n" in text
+    assert "Grid pts. on each proc. = 225 x 129 x 65\n" in text

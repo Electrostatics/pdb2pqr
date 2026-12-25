@@ -932,7 +932,8 @@ class Biomolecule:
                     value = pkadic[key]
                     del pkadic[key]
                     if ph >= value:
-                        if force_field in [
+                        # Neutral PRO termini are not supported
+                        if resname == "PRO" or force_field in [
                             "amber",
                             "charmm",
                             "tyl06",
@@ -949,7 +950,8 @@ class Biomolecule:
                     value = pkadic[key]
                     del pkadic[key]
                     if ph < value:
-                        if force_field in [
+                        # Neutral PRO termini are not supported
+                        if resname == "PRO" or force_field in [
                             "amber",
                             "charmm",
                             "tyl06",

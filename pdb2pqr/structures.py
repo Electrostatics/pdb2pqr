@@ -261,7 +261,7 @@ class Atom:
         atom.radius = float(words.pop(0))
         return atom
 
-    def get_common_string_rep(self, chainflag=False):
+    def get_common_string_rep(self, chainflag=False, pqr_safe=False):
         """Returns a string of the common column of the new atom type.
 
         Uses the :class:`ATOM` string output but changes the first field to
@@ -283,15 +283,24 @@ class Atom:
         else:
             outstr += " " + str.ljust(tstr, 3)[:3]
         # The residue name fills the four-character field in columns 18-21,
-        # after the blank in column 17.  Three-character names keep their
-        # trailing blank, so the chain column stays at column 22 for both.
+        # after the blank in column 17; three-character names keep their
+        # trailing blank.  A four-character residue next to a chain ID fills
+        # the blank before it, so PQR output (whitespace-delimited) inserts a
+        # separator and borrows the last padding column before x to keep the
+        # record 69 columns wide.
         tstr = self.res_name
         outstr += " " + str.ljust(tstr, 4)[:4]
-        tstr = self.chain_id if chainflag else ""
-        outstr += str.ljust(tstr, 1)[:1]
+        chain = self.chain_id if chainflag else ""
+        chain_sep = pqr_safe and bool(chain) and len(self.res_name) >= 4
+        if chain_sep:
+            outstr += " "
+        outstr += str.ljust(chain, 1)[:1]
         tstr = f"{self.res_seq:d}"
         outstr += str.rjust(tstr, 4)[:4]
-        outstr += f"{self.ins_code}   " if self.ins_code != "" else "    "
+        if chain_sep:
+            outstr += f"{self.ins_code}  " if self.ins_code != "" else "   "
+        else:
+            outstr += f"{self.ins_code}   " if self.ins_code != "" else "    "
         tstr = f"{self.x:8.3f}"
         outstr += str.ljust(tstr, 8)[:8]
         tstr = f"{self.y:8.3f}"
@@ -313,7 +322,7 @@ class Atom:
         :return:  string with ATOM/HETATM field set appropriately
         :rtype:  str
         """
-        outstr = self.get_common_string_rep(chainflag=chainflag)
+        outstr = self.get_common_string_rep(chainflag=chainflag, pqr_safe=True)
         ffcharge = (
             f"{self.ffcharge:.4f}" if self.ffcharge is not None else "0.0000"
         )

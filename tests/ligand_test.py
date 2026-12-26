@@ -198,6 +198,41 @@ def test_rings_linearly_fused():
     assert [len(ring) for ring in ligand.rings] == [6] * 7
 
 
+@pytest.mark.parametrize("atom_type", ["O.2", "S.2"])
+def test_formal_charge_heteroaromatic(atom_type):
+    """Furan and thiophene with aromatic bonds are neutral."""
+    mol2 = f"""@<TRIPOS>MOLECULE
+ligand
+ 9 9 0 0 0
+SMALL
+GASTEIGER
+
+@<TRIPOS>ATOM
+1 C1  0.9463 -0.0571 0.0621 C.ar 1 LIG 0.0
+2 C2  0.2262  1.1900 0.0821 C.ar 1 LIG 0.0
+3 C3  0.9463  2.4370 0.1021 C.ar 1 LIG 0.0
+4 X4  0.0888  3.9221 0.1259 {atom_type} 1 LIG 0.0
+5 C5  0.2262 -1.3042 0.0421 C.ar 1 LIG 0.0
+6 H6  2.0163 -0.0571 0.0621 H 1 LIG 0.0
+7 H7 -0.8438  1.1900 0.0821 H 1 LIG 0.0
+8 H8  2.0163  2.4370 0.1021 H 1 LIG 0.0
+9 H9  0.7612 -2.2307 0.0272 H 1 LIG 0.0
+@<TRIPOS>BOND
+1 1 2 ar
+2 2 3 ar
+3 3 4 ar
+4 4 5 ar
+5 1 5 ar
+6 1 6 1
+7 2 7 1
+8 3 8 1
+9 5 9 1
+"""
+    ligand = Mol2Molecule()
+    ligand.read(StringIO(mol2))
+    assert [atom.formal_charge for atom in ligand.atoms.values()] == [0] * 9
+
+
 @pytest.mark.parametrize("input_pdb", ["1HPX"], ids=str)
 def test_ligand_biomolecule(input_pdb, tmp_path):
     """PROPKA non-regression tests on biomolecules without ligands."""

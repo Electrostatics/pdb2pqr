@@ -260,6 +260,13 @@ class Mol2Atom:
             _LOGGER.warning("Correcting aromatic carbon bond order.")
             formal_charge = 0
         elif (
+            (self.type in ["O.2", "S.2"])
+            and ([bond.type for bond in self.bonds] == ["aromatic"] * 2)
+            and (formal_charge == -1)
+        ):
+            # A lone pair is part of the aromatic system, as in thiophene
+            formal_charge = 0
+        elif (
             (self.type in ["O.co2"])
             and (bond_order == 1)
             and (formal_charge != -0.5)

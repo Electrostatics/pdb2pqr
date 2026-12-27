@@ -131,6 +131,18 @@ def test_whitespace_record_with_shifted_prefix_columns():
     assert_extents(size, [1.0, 2.0, 3.0004], 1.5)
 
 
+def test_whitespace_record_matching_shifted_columns():
+    """Separate whitespace x/y/z/charge/radius fields are read as written."""
+    line = (
+        "ATOM      1  OE1 GLUP P 1234"
+        "     1.000   2.000   3.0004 -0.2500 1.5000"
+    )
+    size = parse(line)
+    assert size.gotatom == 1
+    assert size.charge == pytest.approx(-0.25)
+    assert_extents(size, [1.0, 2.0, 3.0004], 1.5)
+
+
 def test_fixed_columns_with_insertion_code_in_column_27():
     """A standard fixed-column record with an insertion code still parses."""
     line = fixed_pqr_line(1234.567, 1234.567, 1234.567)

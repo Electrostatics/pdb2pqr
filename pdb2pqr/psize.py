@@ -69,16 +69,16 @@ def _is_shifted_pqr_record(line):
 def parse_atom_fields(line):
     """Get the coordinates, charge, and radius from an ATOM/HETATM record.
 
-    Fixed-column records (coordinates in columns 31-54) are read by column,
+    Records whose coordinates, charge, and radius are separate
+    whitespace-delimited fields are read as written.  Otherwise,
+    fixed-column records (coordinates in columns 31-54) are read by column,
     because adjacent coordinates can run together with no separator (e.g.,
     ``15.180-188.097`` or ``15.1801188.097``).  A record is only treated as
     fixed-column if columns 28-30 are blank, or it matches the shifted PQR
     layout for a four-character residue name with a chain ID and an insertion
     code in column 28, and each coordinate field is a right-aligned ``%8.3f``
     number; otherwise, numbers that happen to sit at those columns in a
-    whitespace-delimited record would be silently misread.  All other records
-    are parsed as whitespace-delimited, where the last five fields are x, y,
-    z, charge, and radius.
+    whitespace-delimited record would be silently misread.
 
     For PDB records, the two fields after the coordinates are occupancy and
     temperature factor, which are returned as charge and radius.
@@ -88,6 +88,17 @@ def parse_atom_fields(line):
     :rtype:  ([float, float, float], float, float)
     :raises ValueError:  if the record cannot be parsed in either format
     """
+    # Prefer whitespace fields when the coordinates, charge, and radius are
+    # present as separate fields, so a whitespace-delimited record that
+    # happens to line up with the fixed columns is read as written.
+    words = line.split()
+    try:
+        values = [float(word) for word in words[-5:]]
+    except ValueError:
+        values = []
+    if len(words) >= 6 and len(values) >= 5:
+        return values[0:3], values[3], values[4]
+
     # Standard fixed-column records leave columns 28-30 blank.  PQR output
     # with a four-character residue name and a chain ID shifts the chain,
     # residue number, and insertion code one column right (see
@@ -98,9 +109,9 @@ def parse_atom_fields(line):
         _FIXED_COORD.fullmatch(line[col : col + 8]) for col in (30, 38, 46)
     ):
         center = [float(line[col : col + 8]) for col in (30, 38, 46)]
-        words = line[54:].split()
+        fields = line[54:].split()
         try:
-            return center, float(words[0]), float(words[1])
+            return center, float(fields[0]), float(fields[1])
         except (IndexError, ValueError):
             pass
         try:
@@ -111,14 +122,7 @@ def parse_atom_fields(line):
             raise ValueError(
                 f"Unable to parse atom record: {line.rstrip()}"
             ) from err
-    words = line.split()
-    try:
-        values = [float(word) for word in words[-5:]]
-    except ValueError:
-        values = []
-    if len(words) < 6 or len(values) < 5:
-        raise ValueError(f"Unable to parse atom record: {line.rstrip()}")
-    return values[0:3], values[3], values[4]
+    raise ValueError(f"Unable to parse atom record: {line.rstrip()}")
 
 
 class Psize:

@@ -224,6 +224,67 @@ def test_torsions(input_mol2):
         raise KeyError(err) from e
 
 
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("BOND", "UNITY_ATOM_ATTR\n1 1\ncharge -1\n@<TRIPOS>BOND"),
+        ("SUBSTRUCTURE", "SET"),
+        ("SUBSTRUCTURE", "CRYSIN"),
+    ],
+)
+def test_other_sections(old, new):
+    """Sections between the atoms and bonds or after the bonds are skipped."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    ligand = Mol2Molecule()
+    ligand.read(StringIO(text.replace(f"@<TRIPOS>{old}", f"@<TRIPOS>{new}")))
+    assert (len(ligand.atoms), len(ligand.bonds)) == (7, 6)
+
+
+@pytest.mark.parametrize("section", ["", "SUBSTRUCTURE", "SET"])
+def test_second_molecule(section):
+    """A second molecule is an error and is not dropped silently."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    text = text[text.index("@<TRIPOS>MOLECULE") :]
+    first = text[: text.index("@<TRIPOS>SUBSTRUCTURE")]
+    if section:
+        first += f"@<TRIPOS>{section}\n"
+    with pytest.raises(ValueError, match="more than one molecule"):
+        Mol2Molecule().read(StringIO(first + text))
+
+
+@pytest.mark.parametrize(
+    "section", ["", "@<TRIPOS>UNITY_ATOM_ATTR\n1 1\ncharge -1\n"]
+)
+def test_missing_bonds(section):
+    """Missing bonds are an error unless the file declares zero bonds."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    text = text[: text.index("@<TRIPOS>BOND")] + section
+    with pytest.raises(ValueError, match="declares 6 bonds"):
+        Mol2Molecule().read(StringIO(text))
+    ligand = Mol2Molecule()
+    ligand.read(StringIO(text.replace("7    6    1", "7    0    1")))
+    assert (len(ligand.atoms), len(ligand.bonds)) == (7, 0)
+
+
+@pytest.mark.parametrize("section", ["", "@<TRIPOS>SET\n"])
+def test_number_of_bonds(section):
+    """The number of bonds must match a number in the header."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    atoms, _, bonds = text.partition("@<TRIPOS>BOND\n")
+    first_bond = f"{bonds.splitlines()[0]}\n"
+    partial = f"{atoms}@<TRIPOS>BOND\n{first_bond}{section}"
+    with pytest.raises(ValueError, match="declares 6 bonds but has 1"):
+        Mol2Molecule().read(StringIO(partial))
+    with pytest.raises(ValueError, match="declares 5 bonds but has 6"):
+        Mol2Molecule().read(
+            StringIO(text.replace("7    6    1", "7    5    1"))
+        )
+    # The number is optional in the format.
+    ligand = Mol2Molecule()
+    ligand.read(StringIO(partial.replace("7    6    1", "7")))
+    assert (len(ligand.atoms), len(ligand.bonds)) == (7, 1)
+
+
 @pytest.mark.parametrize("input_mol2", ALL_LIGANDS)
 def test_rings(input_mol2):
     """Test assignment of torsion angles."""

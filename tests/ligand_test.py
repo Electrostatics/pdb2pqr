@@ -163,6 +163,23 @@ def test_formal_charge(input_mol2):
         raise ValueError(err)
 
 
+def test_atoms_without_charge_column():
+    """The charge column of a MOL2 atom record is optional."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    head, rest = text.split("@<TRIPOS>ATOM\n")
+    atoms, bonds = rest.split("@<TRIPOS>BOND\n")
+    atoms = "".join(
+        " ".join(line.split()[:8]) + "\n" for line in atoms.splitlines()
+    )
+    ligand = Mol2Molecule()
+    ligand.read(
+        StringIO(f"{head}@<TRIPOS>ATOM\n{atoms}@<TRIPOS>BOND\n{bonds}")
+    )
+    ligand.assign_parameters()
+    expected = [row["charge"] for row in PARAMETER_RESULTS["acetate.mol2"]]
+    assert_almost_equal([a.charge for a in ligand.atoms.values()], expected)
+
+
 @pytest.mark.parametrize("input_mol2", TORSION_RESULTS)
 def test_torsions(input_mol2):
     """Test assignment of torsion angles."""

@@ -51,15 +51,12 @@
     </residue>
     <residue>
         <name>ASH</name>
+        <useresname>ASP</useresname>
+        <outresname>ASPP</outresname>
+    </residue>
+    <residue>
+        <name>ASH</name>
         <useresname>ASPP</useresname>
-        <atom>
-            <name>H</name>
-            <useatomname>HN</useatomname>
-        </atom>
-        <atom>
-            <name>HB3</name>
-            <useatomname>HB1</useatomname>
-        </atom>
         <atom>
             <name>HD1</name>
             <useatomname>HD2</useatomname>
@@ -67,23 +64,12 @@
     </residue>
     <residue>
         <name>GLH</name>
+        <useresname>GLU</useresname>
+        <outresname>GLUP</outresname>
+    </residue>
+    <residue>
+        <name>GLH</name>
         <useresname>GLUP</useresname>
-        <atom>
-            <name>H</name>
-            <useatomname>HN</useatomname>
-        </atom>
-        <atom>
-            <name>HB3</name>
-            <useatomname>HB1</useatomname>
-        </atom>
-        <atom>
-            <name>HG</name>
-            <useatomname>HG1</useatomname>
-        </atom>
-        <atom>
-            <name>HG3</name>
-            <useatomname>HG1</useatomname>
-        </atom>
         <atom>
             <name>HE1</name>
             <useatomname>HE2</useatomname>

@@ -5,7 +5,7 @@ import math
 import common
 import pytest
 
-from pdb2pqr import io
+from pdb2pqr import io, pdb
 from pdb2pqr.forcefield import Forcefield
 from pdb2pqr.structures import Atom
 
@@ -173,8 +173,6 @@ def test_charmm_forcefield_maps_whole_residues():
     assert charmm.get_params("CYS", "SG") == pytest.approx((-0.23, 2.000))
 
     disulfide_cys = _Residue("CYS", ["N", "CA", "CB", "SG", "C", "O"])
-    assert charmm.get_charmm_params(disulfide_cys, "CB") == ("CYS", "CB")
-    assert charmm.get_charmm_params(disulfide_cys, "SG") == ("CYS", "SG")
     assert charmm.get_params1(disulfide_cys, "CB") == pytest.approx(
         (-0.10, 2.175)
     )
@@ -183,16 +181,63 @@ def test_charmm_forcefield_maps_whole_residues():
     )
 
     protonated_glu = _Residue("GLH", ["N", "CA", "CB", "CG", "CD", "HE2"])
-    assert charmm.get_charmm_params(protonated_glu, "CA") == ("GLUP", "CA")
     assert charmm.get_params1(protonated_glu, "CA") == pytest.approx(
         (0.07, 2.275)
     )
 
     protonated_asp = _Residue("ASH", ["N", "CA", "CB", "CG", "HD2"])
-    assert charmm.get_charmm_params(protonated_asp, "CA") == ("ASPP", "CA")
     assert charmm.get_params1(protonated_asp, "CA") == pytest.approx(
         (0.07, 2.275)
     )
+
+
+def test_charmm_parameters_do_not_depend_on_names(tmp_path):
+    """A names file without CYX, ASH, and GLH leaves the parameters alone."""
+    names = tmp_path / "minimal.names"
+    names.write_text("<charmm></charmm>", encoding="utf-8")
+    definition = io.get_definitions()
+    bundled = Forcefield("charmm", definition, None)
+    custom = Forcefield("charmm", definition, None, usernames=str(names))
+    disulfide = _Residue("CYS", ["N", "CA", "CB", "SG", "C", "O"])
+    assert custom.get_params1(disulfide, "CB") == pytest.approx((-0.10, 2.175))
+    assert custom.get_params1(disulfide, "SG") == pytest.approx((-0.08, 1.975))
+    for name, atomnames in (
+        ("CYS", ["N", "CA", "CB", "SG", "C", "O"]),
+        ("ASP", ["N", "CA", "CB", "CG", "OD1", "OD2", "HD2", "C", "O"]),
+        ("GLU", ["N", "CA", "CB", "CG", "CD", "OE1", "OE2", "HE2", "C", "O"]),
+    ):
+        residue = _Residue(name, atomnames)
+        for atomname in atomnames:
+            params = custom.get_params1(residue, atomname)
+            assert None not in params, (name, atomname)
+            assert params == bundled.get_params1(residue, atomname)
+
+
+def test_charmm_names_in_pdb_output(tmp_path):
+    """Names with four characters do not fit into a PDB file."""
+    pdb_path = tmp_path / "converted.pdb"
+    common.run_pdb2pqr_for_tests(
+        args=(
+            "--ff=CHARMM --ffout=CHARMM --titration-state-method=propka "
+            f"--with-ph=2 --pdb-output={pdb_path}"
+        ),
+        input_pdb=common.DATA_DIR / "1AJJ.pdb",
+        output_pqr="1ajj.pqr",
+        tmp_path=tmp_path,
+    )
+    with pdb_path.open(encoding="utf-8") as pdb_file:
+        records, errors = pdb.read_pdb(pdb_file)
+    assert not errors
+    names = {}
+    for record in records:
+        if isinstance(record, (pdb.ATOM, pdb.HETATM)):
+            assert record.alt_loc == "", record
+            names.setdefault(record.res_seq, set()).add(record.res_name)
+    assert all(len(res_names) == 1 for res_names in names.values()), names
+    # GLUP, ASPP, the C-terminal CTER, and the water TP3M in the PQR file
+    assert [names[res_seq] for res_seq in (9, 16, 36, 37)] == [{"GLU"}] * 4
+    assert [names[res_seq] for res_seq in (25, 29, 32)] == [{"ASP"}] * 3
+    assert (names[40], names[42]) == ({"ALA"}, {"HOH"})
 
 
 def test_charmm_userff_and_usernames_preserve_disulfide_parameters(tmp_path):

@@ -436,14 +436,6 @@ class Forcefield:
             resname, atomname = self.get_amber_params(residue, name)
         elif self.name == "charmm":
             resname, atomname = self.get_charmm_params(residue, name)
-            if (
-                not self.user_defined
-                and resname == "CYS"
-                and atomname in ("CB", "SG")
-                and "HG" not in residue.map
-                and self.has_residue("CYX")
-            ):
-                resname = "CYX"
         elif self.name == "parse":
             resname, atomname = self.get_parse_params(residue, name)
         else:
@@ -919,6 +911,12 @@ class Forcefield:
                 atomname = "HG12"
         elif resname == "CYS" and "HG" not in residue.map:
             resname = "CYS"
+            if atomname == "CB":
+                resname = "DISU"
+                atomname = "1CB"
+            elif atomname == "SG":
+                resname = "DISU"
+                atomname = "1SG"
         elif resname == "HIS":
             if "HD1" in residue.map and "HE2" in residue.map:
                 resname = "HSP"
@@ -934,9 +932,33 @@ class Forcefield:
                     atomname = "OE2"
                 elif atomname == "OE2":
                     atomname = "OE1"
-                resname = "GLUP"
+                if atomname in [
+                    "CG",
+                    "HG3",
+                    "HG1",
+                    "HG2",
+                    "CD",
+                    "OE1",
+                    "OE2",
+                    "HE2",
+                ]:
+                    resname = "GLUP"
+                else:
+                    resname = "GLU"
             elif "HE2" in residue.map:
-                resname = "GLUP"
+                if atomname in [
+                    "CG",
+                    "HG3",
+                    "HG1",
+                    "HG2",
+                    "CD",
+                    "OE1",
+                    "OE2",
+                    "HE2",
+                ]:
+                    resname = "GLUP"
+                else:
+                    resname = "GLU"
         elif resname in ["ASP", "ASH"]:
             if "HD1" in residue.map:
                 if atomname == "HD1":
@@ -945,9 +967,33 @@ class Forcefield:
                     atomname = "OD2"
                 elif atomname == "OD2":
                     atomname = "OD1"
-                resname = "ASPP"
+                if atomname in [
+                    "CB",
+                    "HB3",
+                    "HB1",
+                    "HB2",
+                    "CG",
+                    "OD1",
+                    "OD2",
+                    "HD2",
+                ]:
+                    resname = "ASPP"
+                else:
+                    resname = "ASP"
             elif "HD2" in residue.map:
-                resname = "ASPP"
+                if atomname in [
+                    "CB",
+                    "HB3",
+                    "HB1",
+                    "HB2",
+                    "CG",
+                    "OD1",
+                    "OD2",
+                    "HD2",
+                ]:
+                    resname = "ASPP"
+                else:
+                    resname = "ASP"
         # HETATM Substitutions
         if resname == "ACE":
             if atomname == "CH3":

@@ -48,7 +48,10 @@ def parse_atom_fields(line):
     Fixed-column records (coordinates in columns 31-54) are read by column,
     because adjacent coordinates can run together with no separator (e.g.,
     ``15.180-188.097`` or ``15.1801188.097``).  A record is only treated as
-    fixed-column if columns 28-30 are blank and each coordinate field is a
+    fixed-column if columns 28-30 are blank, or hold an insertion code in
+    column 28 followed by two blanks (PQR output with a four-character
+    residue name and a chain ID shifts the chain, residue number, and
+    insertion code one column right), and each coordinate field is a
     right-aligned ``%8.3f`` number; otherwise, numbers that happen to sit at
     those columns in a whitespace-delimited record would be silently
     misread.  All other records are parsed as whitespace-delimited, where the
@@ -62,7 +65,13 @@ def parse_atom_fields(line):
     :rtype:  ([float, float, float], float, float)
     :raises ValueError:  if the record cannot be parsed in either format
     """
-    if not line[27:30].strip() and all(
+    # Standard fixed-column records leave columns 28-30 blank.  PQR output
+    # with a four-character residue name and a chain ID shifts the chain,
+    # residue number, and insertion code one column right (see
+    # structures.Atom.get_common_string_rep), so an insertion code can sit
+    # in column 28 with columns 29-30 left blank.
+    fixed_prefix = not line[28:30].strip()
+    if fixed_prefix and all(
         _FIXED_COORD.fullmatch(line[col : col + 8]) for col in (30, 38, 46)
     ):
         center = [float(line[col : col + 8]) for col in (30, 38, 46)]

@@ -3,6 +3,7 @@
 import pytest
 
 from pdb2pqr import psize
+from pdb2pqr.structures import Atom
 
 
 def fixed_pqr_line(x, y, z, charge=-0.25, radius=1.5, record="ATOM"):
@@ -93,6 +94,39 @@ def test_fixed_columns_without_separators(x, y, z):
     size = parse(line)
     assert size.charge == pytest.approx(-0.25)
     assert_extents(size, [x, y, z], 1.5)
+
+
+def test_writer_output_with_insertion_code_and_adjacent_coordinates():
+    """A four-character residue with a chain and insertion code reads back."""
+    atom = Atom(type_="ATOM")
+    atom.serial = 75
+    atom.name = "OE1"
+    atom.res_name = "GLUP"
+    atom.chain_id = "P"
+    atom.res_seq = 54
+    atom.ins_code = "A"
+    atom.x = atom.y = atom.z = 1234.567
+    atom.charge = -0.61
+    atom.radius = 1.77
+    atom.ffcharge = -0.61
+
+    line = atom.get_pqr_string(chainflag=True)
+
+    assert line[27:30] == "A  "
+    size = parse(line)
+    assert size.gotatom == 1
+    assert size.charge == pytest.approx(-0.61)
+    assert_extents(size, [1234.567, 1234.567, 1234.567], 1.77)
+
+
+def test_fixed_columns_with_insertion_code_in_column_27():
+    """A standard fixed-column record with an insertion code still parses."""
+    line = fixed_pqr_line(1234.567, 1234.567, 1234.567)
+    line = line[:26] + "A" + line[27:]
+    assert line[26:30] == "A   "
+    size = parse(line)
+    assert size.charge == pytest.approx(-0.25)
+    assert_extents(size, [1234.567, 1234.567, 1234.567], 1.5)
 
 
 def test_whitespace_option_output():

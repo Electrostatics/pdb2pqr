@@ -32,12 +32,15 @@ class ForcefieldHandler(sax.ContentHandler):
         self.curelement = None
         self.newatomname = None
         self.newresname = None
+        self.outresname = None
+        self.outatomname = None
         self.atommap = {}
+        self.outatomnames = {}
         self.map = map_
         self.reference = reference
 
     @classmethod
-    def update_map(cls, toname, fromname, map_):
+    def update_map(cls, toname, fromname, map_, outresname=None):
         """Update the given map by adding a pointer from a new name to an object.
 
         .. todo:: Should this be a staticmethod instead of classmethod?
@@ -48,14 +51,26 @@ class ForcefieldHandler(sax.ContentHandler):
         :type fromname:  str
         :param map_:  a dictionary of forcefield-related items
         :type map_: dict
+        :param outresname:  optional output residue name override for copied
+            atoms
+        :type outresname:  str | None
         """
         fromobj = map_[fromname]
         if isinstance(fromobj, ForcefieldResidue):
             if toname not in map_:
                 newres = ForcefieldResidue(fromname)
                 map_[toname] = newres
-            for atomname in fromobj.atoms:
-                map_[toname].atoms[atomname] = fromobj.atoms[atomname]
+            for atomname, atom in fromobj.atoms.items():
+                if outresname is not None:
+                    map_[toname].atoms[atomname] = ForcefieldAtom(
+                        atom.name,
+                        atom.charge,
+                        atom.radius,
+                        outresname,
+                        atom.group,
+                    )
+                else:
+                    map_[toname].atoms[atomname] = atom
         elif isinstance(fromobj, ForcefieldAtom):
             map_[toname] = fromobj
 
@@ -109,16 +124,28 @@ class ForcefieldHandler(sax.ContentHandler):
                         group = resitem.group(1)
                         fromname = self.oldresname.replace("$group", group)
                         if fromname in self.map:
-                            self.update_map(resname, fromname, self.map)
+                            self.update_map(
+                                resname,
+                                fromname,
+                                self.map,
+                                outresname=self.outresname,
+                            )
                 else:  # Work with a single new residue name
                     _ = self.find_matching_names(self.oldresname, self.map)
                     for resitem in newreslist:
                         resname = resitem.string
-                        self.update_map(resname, self.oldresname, self.map)
+                        self.update_map(
+                            resname,
+                            self.oldresname,
+                            self.map,
+                            outresname=self.outresname,
+                        )
             # If this was only a residue conversion, exit
             if self.atommap == {}:
                 self.oldresname = None
                 self.newresname = None
+                self.outresname = None
+                self.outatomnames = {}
                 return None
             # Apply atom conversions for all appropriate residues
             resmatchlist = self.find_matching_names(self.newresname, self.map)
@@ -126,20 +153,37 @@ class ForcefieldHandler(sax.ContentHandler):
                 residue = self.map[resitem.string]
                 # Look up every old atom before renaming any of them, so that
                 # a names file can swap two names (e.g., RNA H2' and H2'')
-                renamed = {
-                    newname: residue.atoms[oldname]
-                    for newname, oldname in self.atommap.items()
-                    if oldname in residue.atoms
-                }
+                renamed = {}
+                for newname, oldname in self.atommap.items():
+                    if oldname not in residue.atoms:
+                        continue
+                    atom = residue.atoms[oldname]
+                    outname = self.outatomnames.get(newname)
+                    if outname is not None or self.outresname is not None:
+                        atom = ForcefieldAtom(
+                            outname if outname is not None else atom.name,
+                            atom.charge,
+                            atom.radius,
+                            self.outresname
+                            if self.outresname is not None
+                            else atom.resname,
+                            atom.group,
+                        )
+                    renamed[newname] = atom
                 residue.atoms.update(renamed)
             # Clean up
             self.oldresname = None
             self.newresname = None
+            self.outresname = None
             self.atommap = {}
+            self.outatomnames = {}
         elif name == "atom":
             self.atommap[self.newatomname] = self.oldatomname
+            if self.outatomname is not None:
+                self.outatomnames[self.newatomname] = self.outatomname
             self.oldatomname = None
             self.newatomname = None
+            self.outatomname = None
         else:  # Just free the current element namespace
             self.curelement = ""
         return self.map
@@ -161,6 +205,10 @@ class ForcefieldHandler(sax.ContentHandler):
             self.oldatomname = text
         elif self.curelement == "useresname":
             self.oldresname = text
+        elif self.curelement == "outresname":
+            self.outresname = text
+        elif self.curelement == "outatomname":
+            self.outatomname = text
 
 
 class Forcefield:

@@ -80,6 +80,26 @@ The CYX residue is first mapped to CHARMM's CYS, and then to CHARMM's DISU objec
 All atom names that are found in DISU overwrite those found in CYS - in effect, the DISU patch is applied to CYS, yielding the desired CYX.
 This cumulative can be repeated as necessary.
 
+The output can use other names than the parameter file.
+``DISU`` is a patch, and a disulfide-bonded cysteine is still called ``CYS`` in CHARMM.
+The optional elements ``outresname`` and ``outatomname`` set the names for the output:
+
+.. code-block:: xml
+
+   <residue>
+     <name>CYX</name>
+     <useresname>DISU</useresname>
+     <outresname>CYS</outresname>
+     <atom>
+       <name>SG</name>
+       <useatomname>1SG</useatomname>
+       <outatomname>SG</outatomname>
+     </atom>
+   </residue>
+
+``outresname`` applies to all atoms that the section takes from ``useresname``.
+The parameters stay the same.
+
 =========================
 Caveats about atom naming
 =========================

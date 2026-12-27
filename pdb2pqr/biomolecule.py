@@ -1002,8 +1002,22 @@ class Biomolecule:
                     else:
                         self.apply_patch("ASH", residue)
                 elif resname == "CYS" and ph >= value:
-                    if force_field == "charmm":
+                    if force_field in ["charmm", "peoepb"]:
                         warn = (key, "negative")
+                        _LOGGER.warning(warn)
+                    elif residue.is_c_term and force_field in [
+                        "amber",
+                        "tyl06",
+                        "swanson",
+                    ]:
+                        warn = (key, "negative at C-Terminal")
+                        _LOGGER.warning(warn)
+                    elif residue.is_n_term and force_field in [
+                        "amber",
+                        "tyl06",
+                        "swanson",
+                    ]:
+                        warn = (key, "negative at N-Terminal")
                         _LOGGER.warning(warn)
                     else:
                         self.apply_patch("CYM", residue)
@@ -1027,7 +1041,7 @@ class Biomolecule:
                 elif resname == "HIS" and ph < value:
                     self.apply_patch("HIP", residue)
                 elif resname == "LYS" and ph >= value:
-                    if force_field == "charmm":
+                    if force_field in ["charmm", "peoepb"]:
                         warn = (key, "neutral")
                         _LOGGER.warning(warn)
                     elif (
@@ -1036,7 +1050,10 @@ class Biomolecule:
                     ):
                         warn = (key, "neutral at C-Terminal")
                         _LOGGER.warning(warn)
-                    elif force_field == "tyl06" and residue.is_n_term:
+                    elif (
+                        force_field in ["amber", "tyl06", "swanson"]
+                        and residue.is_n_term
+                    ):
                         warn = (key, "neutral at N-Terminal")
                         _LOGGER.warning(warn)
                     else:

@@ -144,3 +144,66 @@ def test_propka_termini_userff(ph, tmp_path):
     ]
     assert ends == (5, 53)
     assert charges == pytest.approx([1, -1])
+
+
+@pytest.mark.parametrize(
+    "ff, res_name, position, charge",
+    [
+        ("AMBER", "CYS", "N", 1),
+        ("AMBER", "CYS", "C", -1),
+        ("AMBER", "CYS", "internal", -1),
+        ("AMBER", "LYS", "N", 2),
+        ("AMBER", "LYS", "C", 0),
+        ("AMBER", "LYS", "internal", 0),
+        ("SWANSON", "CYS", "N", 1),
+        ("SWANSON", "CYS", "C", -1),
+        ("SWANSON", "LYS", "N", 2),
+        ("TYL06", "CYS", "N", 1),
+        ("TYL06", "CYS", "C", -1),
+        ("TYL06", "LYS", "N", 2),
+        ("PEOEPB", "CYS", "N", 1),
+        ("PEOEPB", "CYS", "C", -1),
+        ("PEOEPB", "CYS", "internal", 0),
+        ("PEOEPB", "LYS", "N", 2),
+        ("PEOEPB", "LYS", "C", 0),
+        ("PEOEPB", "LYS", "internal", 1),
+        ("PARSE", "CYS", "internal", -1),
+        ("PARSE", "LYS", "internal", 0),
+    ],
+)
+def test_propka_deprotonated_cys_lys(ff, res_name, position, charge, tmp_path):
+    """CYS and LYS are never dropped for lack of deprotonated parameters.
+
+    If the force field has no deprotonated form for the residue at this
+    position in the chain, then the residue keeps its standard state.
+    """
+    res_seq = {"CYS": 98, "LYS": 84}[res_name]
+    first = res_seq if position == "N" else res_seq - 3
+    last = res_seq if position == "C" else res_seq + 3
+    input_pdb = tmp_path / "cut.pdb"
+    lines = (
+        (common.DATA_DIR / "1AFS.pdb").read_text().splitlines(keepends=True)
+    )
+    input_pdb.write_text(
+        "".join(
+            line
+            for line in lines
+            if line.startswith("ATOM")
+            and line[21] == "A"
+            and first <= int(line[22:26]) <= last
+        )
+    )
+    output_pqr = tmp_path / "cut.pqr"
+    common.run_pdb2pqr_for_tests(
+        args=f"--ff={ff} --titration-state-method=propka --with-ph=12",
+        input_pdb=input_pdb,
+        output_pqr=output_pqr.name,
+        tmp_path=tmp_path,
+    )
+    with output_pqr.open() as pqr_file:
+        atoms = io.read_pqr(pqr_file)
+    residue = [atom for atom in atoms if atom.res_seq == res_seq]
+    assert {"N", "CA", "C", "O", "CB"} <= {atom.name for atom in residue}
+    assert sum(atom.charge for atom in residue) == pytest.approx(
+        charge, abs=2e-3
+    )

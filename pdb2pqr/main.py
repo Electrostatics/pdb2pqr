@@ -691,13 +691,21 @@ def non_trivial(args, biomolecule, ligand, definition, is_cif):
                 args.ph,
                 {
                     biomol.pka_key(
-                        row["res_name"],
+                        # Terminus rows are labeled "N+" or "C-"
+                        row["group_label"][:2]
+                        if row["group_label"].startswith(("N+", "C-"))
+                        else row["res_name"],
                         row["res_num"],
                         row["chain_id"],
                         row.get("ins_code"),
                     ): row["pKa"]
                     for row in pka_df
                     if row["group_label"].startswith(row["res_name"])
+                    # A user force field may lack neutral termini
+                    or (
+                        args.userff is None
+                        and row["group_label"].startswith(("N+", "C-"))
+                    )
                 },
             )
         _LOGGER.info("Adding hydrogens to biomolecule.")

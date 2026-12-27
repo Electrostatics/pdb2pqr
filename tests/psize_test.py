@@ -28,6 +28,28 @@ def assert_extents(size, center, radius):
     assert size.maxlen == pytest.approx([c + radius for c in center])
 
 
+def test_gmemfac_scales_memory_estimates():
+    """The bytes-per-grid-point factor is used for every memory estimate."""
+    size = psize.Psize(gmemfac=400)
+    size.parse_lines(
+        [
+            f"{fixed_pqr_line(0.0, 0.0, 0.0)}\n",
+            f"{fixed_pqr_line(20.0, 20.0, 20.0)}\n",
+        ]
+    )
+    size.set_all()
+    assert size.ngrid == [65, 65, 65]
+    text = str(size)
+    assert "required for sequential solve = 104.761 MB\n" in text
+    assert "Memory per processor = 104.761 MB\n" in text
+
+
+def test_gmemfac_sets_parallel_partition():
+    """A larger bytes-per-grid-point factor partitions the grid sooner."""
+    assert psize.Psize().set_smallest([97, 97, 97]) == [97, 97, 97]
+    assert psize.Psize(gmemfac=500).set_smallest([97, 97, 97]) == [65, 97, 97]
+
+
 def test_free_format_with_numbers_at_fixed_columns():
     """Whitespace-delimited records are not read at the fixed columns."""
     line = "ATOM 1 N GLY A 1  100.2500  100.2500  100.2500  -0.2500  1.5000"

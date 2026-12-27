@@ -52,6 +52,61 @@ def test_peoe_charges():
     assert_almost_equal(test_charges, CHARGES_1HPX, verbose=True)
 
 
+def amidine_charges(carbon, groups):
+    """Get the charges of the N atoms and of all atoms of a small amidine.
+
+    Each group is a N atom with its type, the type of its bond to the central
+    carbon atom, and its number of H atoms.
+    """
+    types, bonds = [carbon], []
+    if len(groups) == 2:
+        types.append("H")
+        bonds.append("1 2 1")
+    for atom_type, bond_type, num_hydrogen in groups:
+        types.append(atom_type)
+        center = len(types)
+        bonds.append(f"1 {center} {bond_type}")
+        for _ in range(num_hydrogen):
+            types.append("H")
+            bonds.append(f"{center} {len(types)} 1")
+    lines = ["@<TRIPOS>ATOM"]
+    lines += [f"{i} X{i} {i} 0 0 {t} 1 LIG 0" for i, t in enumerate(types, 1)]
+    lines.append("@<TRIPOS>BOND")
+    lines += [f"{i} {bond}" for i, bond in enumerate(bonds, 1)]
+    ligand = Mol2Molecule()
+    ligand.read(StringIO("\n".join(lines)))
+    ligand.assign_parameters()
+    atoms = ligand.atoms.values()
+    nitrogens = [atom.charge for atom in atoms if atom.element == "N"]
+    return nitrogens, [atom.charge for atom in atoms]
+
+
+@pytest.mark.parametrize(
+    "carbon, size",
+    [("C.cat", 3), ("C.2", 3), ("C.2", 2)],
+    ids=["guanidinium", "guanidinium C.2", "formamidinium"],
+)
+def test_amidinium_charges(carbon, size):
+    """The charges do not depend on the N atom with the double bond."""
+    _, expected = amidine_charges(carbon, [("N.pl3", "ar", 2)] * size)
+    assert sum(expected) == pytest.approx(1)
+    for position in range(size):
+        for atom_type in ["N.2", "N.pl3"]:
+            groups = [("N.pl3", "1", 2)] * size
+            groups[position] = (atom_type, "2", 2)
+            nitrogens, charges = amidine_charges(carbon, groups)
+            assert nitrogens == pytest.approx([nitrogens[0]] * size)
+            assert charges == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("carbon, size", [("C.cat", 3), ("C.2", 2)])
+def test_neutral_amidine_charge(carbon, size):
+    """Neutral guanidine and formamidine have the total charge 0."""
+    groups = [("N.2", "2", 1)] + [("N.pl3", "1", 2)] * (size - 1)
+    _, charges = amidine_charges(carbon, groups)
+    assert sum(charges) == pytest.approx(0)
+
+
 @pytest.mark.parametrize("input_mol2", ALL_LIGANDS)
 def test_assign_parameters(input_mol2):
     """Tests to break basic ligand functionality."""
@@ -121,6 +176,23 @@ def test_formal_charge(input_mol2):
         err = "Errors in test values:\n"
         err += "\n".join(errors)
         raise ValueError(err)
+
+
+def test_atoms_without_charge_column():
+    """The charge column of a MOL2 atom record is optional."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    head, rest = text.split("@<TRIPOS>ATOM\n")
+    atoms, bonds = rest.split("@<TRIPOS>BOND\n")
+    atoms = "".join(
+        " ".join(line.split()[:8]) + "\n" for line in atoms.splitlines()
+    )
+    ligand = Mol2Molecule()
+    ligand.read(
+        StringIO(f"{head}@<TRIPOS>ATOM\n{atoms}@<TRIPOS>BOND\n{bonds}")
+    )
+    ligand.assign_parameters()
+    expected = [row["charge"] for row in PARAMETER_RESULTS["acetate.mol2"]]
+    assert_almost_equal([a.charge for a in ligand.atoms.values()], expected)
 
 
 @pytest.mark.parametrize("input_mol2", TORSION_RESULTS)
@@ -196,6 +268,41 @@ def test_rings_linearly_fused():
     ligand = Mol2Molecule()
     ligand.read(StringIO("\n".join(lines)))
     assert [len(ring) for ring in ligand.rings] == [6] * 7
+
+
+@pytest.mark.parametrize(
+    "ring, expected",
+    [
+        ("O CH CH CH CH", 0),  # furan
+        ("S CH CH CH CH", 0),  # thiophene
+        ("O CH N CH CH", 0),  # oxazole
+        ("O CH CH CO CH CH", 0),  # 4-pyranone
+        ("O CH CH CH CH CH", 1),  # pyrylium
+        ("S CH CH CH CH CH", 1),  # thiopyrylium
+        ("S CH S CH CH", 0.5),  # 1,3-dithiolylium with the total charge +1
+    ],
+)
+def test_formal_charge_heteroaromatic(ring, expected):
+    """Formal charges of O and S in rings with aromatic bonds."""
+    ring = ring.split()
+    names = {"C": "C.ar", "N": "N.ar", "O": "O.2", "S": "S.2", "H": "H"}
+    types = [names[atom[0]] for atom in ring]
+    bonds = [f"{i} {i % len(ring) + 1} ar" for i in range(1, len(ring) + 1)]
+    for i, atom in enumerate(ring, 1):
+        for substituent in atom[1:]:
+            types.append(names[substituent])
+            bonds.append(f"{i} {len(types)} {1 if substituent == 'H' else 2}")
+    lines = ["@<TRIPOS>ATOM"]
+    lines += [f"{i} X{i} {i} 0 0 {t} 1 LIG 0" for i, t in enumerate(types, 1)]
+    lines.append("@<TRIPOS>BOND")
+    lines += [f"{i} {bond}" for i, bond in enumerate(bonds, 1)]
+    ligand = Mol2Molecule()
+    ligand.read(StringIO("\n".join(lines)))
+    atoms = list(ligand.atoms.values())
+    ring_charges = [atom.formal_charge for atom in atoms[: len(ring)]]
+    assert ring_charges == [
+        expected if atom in ["O", "S"] else 0 for atom in ring
+    ]
 
 
 @pytest.mark.parametrize("input_pdb", ["1HPX"], ids=str)

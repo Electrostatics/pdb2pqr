@@ -111,3 +111,13 @@ def test_split_requires_pdime(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="not a valid APBS parallel input"):
         main()
     assert not list(tmp_path.glob("serial-PE*.in"))
+
+
+def test_gmemfac_selects_para():
+    size = make_size((97, 97, 97), nsmall=(65, 97, 97))
+    assert gmem(size.ngrid) < size.gmemceil
+    elec = Elec("mol.pqr", size, "", asyncflag=False)
+    assert elec.method == "mg-auto"
+    size.gmemfac = 500
+    elec = Elec("mol.pqr", size, "", asyncflag=False)
+    assert elec.method == "mg-para"

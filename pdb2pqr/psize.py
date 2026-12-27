@@ -289,7 +289,9 @@ class Psize:
         """
         nsmall = [ngrid[i] for i in range(3)]
         while 1:
-            nsmem = 200.0 * nsmall[0] * nsmall[1] * nsmall[2] / 1024 / 1024
+            nsmem = (
+                self.gmemfac * nsmall[0] * nsmall[1] * nsmall[2] / 1024 / 1024
+            )
             if nsmem < self.gmemceil:
                 break
             else:
@@ -394,8 +396,10 @@ class Psize:
             nproc = self.proc_grid
             nfocus = self.nfocus
             # Compute memory requirements
-            nsmem = 200.0 * nsmall[0] * nsmall[1] * nsmall[2] / 1024 / 1024
-            gmem = 200.0 * ngrid[0] * ngrid[1] * ngrid[2] / 1024 / 1024
+            nsmem = (
+                self.gmemfac * nsmall[0] * nsmall[1] * nsmall[2] / 1024 / 1024
+            )
+            gmem = self.gmemfac * ngrid[0] * ngrid[1] * ngrid[2] / 1024 / 1024
             # Print the calculated entries
             str_ += "######## MOLECULE INFO ########\n"
             str_ += f"Number of ATOM entries = {self.gotatom}\n"
@@ -464,7 +468,7 @@ class Psize:
             str_ += "\n"
             str_ += "######## ESTIMATED REQUIREMENTS ########\n"
             str_ += "Memory per processor = "
-            str_ += f"{200.0 * ntot / 1024 / 1024:.3f} MB\n"
+            str_ += f"{self.gmemfac * ntot / 1024 / 1024:.3f} MB\n"
             str_ += "Grid storage requirements (ASCII) = "
             grid_storage_req = (
                 8.0 * 12 * nproc[0] * nproc[1] * nproc[2] * ntot / 1024 / 1024

@@ -42,20 +42,43 @@ _FIXED_COORD = re.compile(r" *-?\d+\.\d{3}")
 _LOGGER = logging.getLogger(__name__)
 
 
+def _is_shifted_pqr_record(line):
+    """Check for the shifted four-character residue/chain PQR layout.
+
+    PQR output for a four-character residue name with a chain ID writes the
+    residue name in columns 18-21, a separator in column 22, the chain ID in
+    column 23, the residue number in columns 24-27, the insertion code in
+    column 28, and leaves columns 29-30 blank.  See
+    :meth:`pdb2pqr.structures.Atom.get_common_string_rep`.
+    """
+    res_name = line[17:21]
+    res_seq = line[23:27]
+    return (
+        line[16:17] == " "
+        and len(res_name) == 4
+        and not any(char.isspace() for char in res_name)
+        and line[21:22] == " "
+        and bool(line[22:23].strip())
+        and len(res_seq) == 4
+        and res_seq.strip().lstrip("+-").isdigit()
+        and bool(line[27:28].strip())
+        and not line[28:30].strip()
+    )
+
+
 def parse_atom_fields(line):
     """Get the coordinates, charge, and radius from an ATOM/HETATM record.
 
     Fixed-column records (coordinates in columns 31-54) are read by column,
     because adjacent coordinates can run together with no separator (e.g.,
     ``15.180-188.097`` or ``15.1801188.097``).  A record is only treated as
-    fixed-column if columns 28-30 are blank, or hold an insertion code in
-    column 28 followed by two blanks (PQR output with a four-character
-    residue name and a chain ID shifts the chain, residue number, and
-    insertion code one column right), and each coordinate field is a
-    right-aligned ``%8.3f`` number; otherwise, numbers that happen to sit at
-    those columns in a whitespace-delimited record would be silently
-    misread.  All other records are parsed as whitespace-delimited, where the
-    last five fields are x, y, z, charge, and radius.
+    fixed-column if columns 28-30 are blank, or it matches the shifted PQR
+    layout for a four-character residue name with a chain ID and an insertion
+    code in column 28, and each coordinate field is a right-aligned ``%8.3f``
+    number; otherwise, numbers that happen to sit at those columns in a
+    whitespace-delimited record would be silently misread.  All other records
+    are parsed as whitespace-delimited, where the last five fields are x, y,
+    z, charge, and radius.
 
     For PDB records, the two fields after the coordinates are occupancy and
     temperature factor, which are returned as charge and radius.
@@ -70,7 +93,7 @@ def parse_atom_fields(line):
     # residue number, and insertion code one column right (see
     # structures.Atom.get_common_string_rep), so an insertion code can sit
     # in column 28 with columns 29-30 left blank.
-    fixed_prefix = not line[28:30].strip()
+    fixed_prefix = not line[27:30].strip() or _is_shifted_pqr_record(line)
     if fixed_prefix and all(
         _FIXED_COORD.fullmatch(line[col : col + 8]) for col in (30, 38, 46)
     ):

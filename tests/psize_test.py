@@ -119,6 +119,18 @@ def test_writer_output_with_insertion_code_and_adjacent_coordinates():
     assert_extents(size, [1234.567, 1234.567, 1234.567], 1.77)
 
 
+def test_whitespace_record_with_shifted_prefix_columns():
+    """Numbers in the shifted insertion-code columns are not fixed-column."""
+    line = (
+        "ATOM 100001 CA ALA A   12345"
+        "     1.000   2.000   3.0004 -0.2500 1.5000"
+    )
+    size = parse(line)
+    assert size.gotatom == 1
+    assert size.charge == pytest.approx(-0.25)
+    assert_extents(size, [1.0, 2.0, 3.0004], 1.5)
+
+
 def test_fixed_columns_with_insertion_code_in_column_27():
     """A standard fixed-column record with an insertion code still parses."""
     line = fixed_pqr_line(1234.567, 1234.567, 1234.567)

@@ -940,8 +940,12 @@ class Biomolecule:
                             "peoepb",
                             "swanson",
                         ]:
-                            warn = f"N-terminal {key} neutral"
-                            _LOGGER.warning(warn)
+                            _LOGGER.warning(
+                                f"PROPKA predicted a neutral N-terminus for "
+                                f"{resname} {resnum} {chain_id}, but PDB2PQR "
+                                f"kept it charged because it has no neutral "
+                                f"state for this residue and force field."
+                            )
                         else:
                             self.apply_patch("NEUTRAL-NTERM", residue)
             if residue.is_c_term:
@@ -958,8 +962,12 @@ class Biomolecule:
                             "peoepb",
                             "swanson",
                         ]:
-                            warn = f"C-terminal {key} neutral"
-                            _LOGGER.warning(warn)
+                            _LOGGER.warning(
+                                f"PROPKA predicted a neutral C-terminus for "
+                                f"{resname} {resnum} {chain_id}, but PDB2PQR "
+                                f"kept it charged because it has no neutral "
+                                f"state for this residue and force field."
+                            )
                         else:
                             self.apply_patch("NEUTRAL-CTERM", residue)
             key = pka_key(resname, resnum, chain_id, ins_code)

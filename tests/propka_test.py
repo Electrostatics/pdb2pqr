@@ -86,7 +86,38 @@ def test_propka_c_terminal_pro(tmp_path, caplog):
     pro = [atom for atom in atoms if atom.res_seq == 47]
     assert pro[0].res_name == "PRO"
     assert sum(atom.charge for atom in pro) == pytest.approx(-1)
-    assert "C-terminal C- 47 A neutral" in caplog.text
+    assert (
+        "PROPKA predicted a neutral C-terminus for PRO 47 A, "
+        "but PDB2PQR kept it charged"
+    ) in caplog.text
+
+
+@pytest.mark.parametrize(
+    "ph, terminus",
+    [(1, "C-terminus for ALA 53"), (13, "N-terminus for THR 5")],
+)
+def test_propka_termini_charmm(ph, terminus, tmp_path, caplog):
+    """CHARMM termini stay charged, and a warning names the predicted state."""
+    output_pqr = tmp_path / "1BX8.pqr"
+    common.run_pdb2pqr_for_tests(
+        args=(
+            "--ff=CHARMM --drop-water --titration-state-method=propka "
+            f"--with-ph={ph}"
+        ),
+        input_pdb=common.DATA_DIR / "1BX8.pdb",
+        output_pqr=output_pqr.name,
+        tmp_path=tmp_path,
+    )
+    with output_pqr.open() as pqr_file:
+        atoms = io.read_pqr(pqr_file)
+    charges = [
+        sum(atom.charge for atom in atoms if atom.res_seq == res_seq)
+        for res_seq in (atoms[0].res_seq, atoms[-1].res_seq)
+    ]
+    assert charges == pytest.approx([1, -1])
+    assert (
+        f"PROPKA predicted a neutral {terminus} A, but PDB2PQR kept it charged"
+    ) in caplog.text
 
 
 @pytest.mark.parametrize("ph", [3, 8.5])

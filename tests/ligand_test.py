@@ -185,13 +185,30 @@ def test_other_sections(old, new):
     assert (len(ligand.atoms), len(ligand.bonds)) == (7, 6)
 
 
-@pytest.mark.parametrize("section", ["BOND", "SUBSTRUCTURE"])
+@pytest.mark.parametrize("section", ["", "SUBSTRUCTURE", "SET"])
 def test_second_molecule(section):
     """A second molecule is an error and is not dropped silently."""
     text = Path("tests/data/acetate.mol2").read_text()
-    text = text.replace(f"@<TRIPOS>{section}", "@<TRIPOS>MOLECULE")
-    with pytest.raises(ValueError, match="MOLECULE"):
+    text = text[text.index("@<TRIPOS>MOLECULE") :]
+    first = text[: text.index("@<TRIPOS>SUBSTRUCTURE")]
+    if section:
+        first += f"@<TRIPOS>{section}\n"
+    with pytest.raises(ValueError, match="more than one molecule"):
+        Mol2Molecule().read(StringIO(first + text))
+
+
+@pytest.mark.parametrize(
+    "section", ["", "@<TRIPOS>UNITY_ATOM_ATTR\n1 1\ncharge -1\n"]
+)
+def test_missing_bonds(section):
+    """Missing bonds are an error unless the file declares zero bonds."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    text = text[: text.index("@<TRIPOS>BOND")] + section
+    with pytest.raises(ValueError, match="declares 6 bonds"):
         Mol2Molecule().read(StringIO(text))
+    ligand = Mol2Molecule()
+    ligand.read(StringIO(text.replace("7    6    1", "7    0    1")))
+    assert (len(ligand.atoms), len(ligand.bonds)) == (7, 0)
 
 
 @pytest.mark.parametrize("input_mol2", ALL_LIGANDS)

@@ -307,6 +307,8 @@ class Mol2Molecule:
     def __init__(self):
         self.atoms = OrderedDict()
         self.bonds = []
+        # Number of bonds declared in the MOLECULE section
+        self.num_bonds = None
         self.torsions = set()
         self.rings = set()
         self.serial = None
@@ -462,12 +464,34 @@ class Mol2Molecule:
         """Routines for reading MOL2 file.
 
         :param mol2_file:  file-like object with MOL2 data
+        :raises ValueError:  for a second molecule or missing bonds
         """
         mol2_file = self.parse_atoms(mol2_file)
         mol2_file = self.parse_bonds(mol2_file)
+        for line in mol2_file:
+            self.starts_section(line.strip())
+        if self.num_bonds and not self.bonds:
+            err = f"MOL2 file declares {self.num_bonds} bonds but has none."
+            raise ValueError(err)
+
+    @staticmethod
+    def starts_section(line):
+        """Test whether a line starts another section of the same molecule.
+
+        :param line:  line of MOL2 file
+        :type line:  str
+        :return:  whether the line starts a section
+        :rtype:  bool
+        :raises ValueError:  if the line starts a second molecule
+        """
+        if line.startswith("@<TRIPOS>MOLECULE"):
+            raise ValueError("MOL2 file has more than one molecule.")
+        return line.startswith("@<TRIPOS>")
 
     def parse_atoms(self, mol2_file):
         """Parse @<TRIPOS>ATOM section of file.
+
+        Also gets the declared number of bonds from the MOLECULE section.
 
         :param mol2_file:  file-like object with MOL2 data
         :return:  file-like object advanced to bonds section
@@ -475,10 +499,19 @@ class Mol2Molecule:
         :raises TypeError:  for bad charge entries
         """
         # Skip material before atoms section
+        header = []
         for line in mol2_file:
             if "@<TRIPOS>ATOM" in line:
                 break
+            if "@<TRIPOS>MOLECULE" in line:
+                header = [line]
+            elif header:
+                header.append(line)
             _LOGGER.debug(f"Skipping: {line.strip()}")
+        # The numbers of atoms and bonds follow the name of the molecule
+        counts = header[2].split() if len(header) > 2 else []
+        if len(counts) > 1 and counts[1].isdigit():
+            self.num_bonds = int(counts[1])
         duplicates = set()
         skip = False
         for line in mol2_file:
@@ -487,9 +520,7 @@ class Mol2Molecule:
                 continue
             if "@<TRIPOS>BOND" in line:
                 break
-            if line.startswith("@<TRIPOS>"):
-                # Skip other sections; a second molecule is an error
-                skip = line != "@<TRIPOS>MOLECULE"
+            skip = self.starts_section(line) or skip
             if skip:
                 continue
             words = line.split()
@@ -549,8 +580,7 @@ class Mol2Molecule:
             line = line.strip()
             if not line:
                 continue
-            # Any other section ends the bonds; a second molecule is an error
-            if line.startswith("@<TRIPOS>") and line != "@<TRIPOS>MOLECULE":
+            if self.starts_section(line):
                 break
             words = line.split()
             if len(words) < 4:

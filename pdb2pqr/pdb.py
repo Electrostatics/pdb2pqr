@@ -1759,7 +1759,7 @@ class HET(BaseRecord):
         self.hetatm_id = line[7:10].strip()
         self.chain_id = line[12].strip()
         try:
-            self.seq_num = int(line[13].strip())
+            self.seq_num = int(line[13:17].strip())
         except ValueError:
             self.seq_num = None
         self.ins_code = line[17].strip()
@@ -1937,7 +1937,7 @@ class SEQADV(BaseRecord):
         self.res_name = line[12:15].strip()
         self.chain_id = line[16].strip()
         try:
-            self.seq_num = int(line[19:22].strip())
+            self.seq_num = int(line[18:22].strip())
         except ValueError:
             self.seq_num = None
         self.ins_code = line[22].strip()

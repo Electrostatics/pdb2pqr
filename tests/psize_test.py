@@ -28,6 +28,28 @@ def assert_extents(size, center, radius):
     assert size.maxlen == pytest.approx([c + radius for c in center])
 
 
+def test_gmemfac_scales_memory_estimates():
+    """The bytes-per-grid-point factor is used for every memory estimate."""
+    size = psize.Psize(gmemfac=400)
+    size.parse_lines(
+        [
+            f"{fixed_pqr_line(0.0, 0.0, 0.0)}\n",
+            f"{fixed_pqr_line(20.0, 20.0, 20.0)}\n",
+        ]
+    )
+    size.set_all()
+    assert size.ngrid == [65, 65, 65]
+    text = str(size)
+    assert "required for sequential solve = 104.761 MB\n" in text
+    assert "Memory per processor = 104.761 MB\n" in text
+
+
+def test_gmemfac_sets_parallel_partition():
+    """A larger bytes-per-grid-point factor partitions the grid sooner."""
+    assert psize.Psize().set_smallest([97, 97, 97]) == [97, 97, 97]
+    assert psize.Psize(gmemfac=500).set_smallest([97, 97, 97]) == [65, 97, 97]
+
+
 def test_free_format_with_numbers_at_fixed_columns():
     """Whitespace-delimited records are not read at the fixed columns."""
     line = "ATOM 1 N GLY A 1  100.2500  100.2500  100.2500  -0.2500  1.5000"
@@ -117,3 +139,16 @@ def test_unparseable_atom_record(line):
     """An atom record that cannot be parsed is an error, not skipped."""
     with pytest.raises(ValueError, match="Unable to parse atom record"):
         parse(line)
+
+
+def test_parallel_solve_summary():
+    """A parallel solve summary prints whole grid and processor counts."""
+    size = parse(
+        fixed_pqr_line(0.0, 0.0, 0.0), fixed_pqr_line(200.0, 40.0, 20.0)
+    )
+    size.set_all()
+    assert size.nsmall == [225, 129, 65]
+    assert size.proc_grid == [3, 1, 1]
+    text = str(size)
+    assert "Proc. grid = 3 x 1 x 1\n" in text
+    assert "Grid pts. on each proc. = 225 x 129 x 65\n" in text

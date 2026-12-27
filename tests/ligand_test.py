@@ -215,39 +215,39 @@ def test_rings_linearly_fused():
     assert [len(ring) for ring in ligand.rings] == [6] * 7
 
 
-@pytest.mark.parametrize("atom_type", ["O.2", "S.2"])
-def test_formal_charge_heteroaromatic(atom_type):
-    """Furan and thiophene with aromatic bonds are neutral."""
-    mol2 = f"""@<TRIPOS>MOLECULE
-ligand
- 9 9 0 0 0
-SMALL
-GASTEIGER
-
-@<TRIPOS>ATOM
-1 C1  0.9463 -0.0571 0.0621 C.ar 1 LIG 0.0
-2 C2  0.2262  1.1900 0.0821 C.ar 1 LIG 0.0
-3 C3  0.9463  2.4370 0.1021 C.ar 1 LIG 0.0
-4 X4  0.0888  3.9221 0.1259 {atom_type} 1 LIG 0.0
-5 C5  0.2262 -1.3042 0.0421 C.ar 1 LIG 0.0
-6 H6  2.0163 -0.0571 0.0621 H 1 LIG 0.0
-7 H7 -0.8438  1.1900 0.0821 H 1 LIG 0.0
-8 H8  2.0163  2.4370 0.1021 H 1 LIG 0.0
-9 H9  0.7612 -2.2307 0.0272 H 1 LIG 0.0
-@<TRIPOS>BOND
-1 1 2 ar
-2 2 3 ar
-3 3 4 ar
-4 4 5 ar
-5 1 5 ar
-6 1 6 1
-7 2 7 1
-8 3 8 1
-9 5 9 1
-"""
+@pytest.mark.parametrize(
+    "ring, expected",
+    [
+        ("O CH CH CH CH", 0),  # furan
+        ("S CH CH CH CH", 0),  # thiophene
+        ("O CH N CH CH", 0),  # oxazole
+        ("O CH CH CO CH CH", 0),  # 4-pyranone
+        ("O CH CH CH CH CH", 1),  # pyrylium
+        ("S CH CH CH CH CH", 1),  # thiopyrylium
+        ("S CH S CH CH", 0.5),  # 1,3-dithiolylium with the total charge +1
+    ],
+)
+def test_formal_charge_heteroaromatic(ring, expected):
+    """Formal charges of O and S in rings with aromatic bonds."""
+    ring = ring.split()
+    names = {"C": "C.ar", "N": "N.ar", "O": "O.2", "S": "S.2", "H": "H"}
+    types = [names[atom[0]] for atom in ring]
+    bonds = [f"{i} {i % len(ring) + 1} ar" for i in range(1, len(ring) + 1)]
+    for i, atom in enumerate(ring, 1):
+        for substituent in atom[1:]:
+            types.append(names[substituent])
+            bonds.append(f"{i} {len(types)} {1 if substituent == 'H' else 2}")
+    lines = ["@<TRIPOS>ATOM"]
+    lines += [f"{i} X{i} {i} 0 0 {t} 1 LIG 0" for i, t in enumerate(types, 1)]
+    lines.append("@<TRIPOS>BOND")
+    lines += [f"{i} {bond}" for i, bond in enumerate(bonds, 1)]
     ligand = Mol2Molecule()
-    ligand.read(StringIO(mol2))
-    assert [atom.formal_charge for atom in ligand.atoms.values()] == [0] * 9
+    ligand.read(StringIO("\n".join(lines)))
+    atoms = list(ligand.atoms.values())
+    ring_charges = [atom.formal_charge for atom in atoms[: len(ring)]]
+    assert ring_charges == [
+        expected if atom in ["O", "S"] else 0 for atom in ring
+    ]
 
 
 @pytest.mark.parametrize("input_pdb", ["1HPX"], ids=str)

@@ -224,6 +224,35 @@ class Mol2Atom:
         return order
 
     @property
+    def aromatic_charge(self):
+        """Formal charge of an O or S atom with two aromatic bonds.
+
+        Each C atom and each N atom with two bonds needs one double bond.  An
+        even number of these atoms can form the double bonds without O and S,
+        which are neutral, as in furan and coumarin.  With an odd number, one
+        O or S atom has a double bond and the charge +1, as in pyrylium.  The
+        O and S atoms of the aromatic system share this charge.
+
+        :return:  formal charge
+        :rtype:  float
+        """
+        system = [self]
+        for atom in system:
+            for bond in atom.bonds:
+                if bond.type == "aromatic":
+                    system += [a for a in bond.atoms if a not in system]
+        num_oxygen_sulfur = 0
+        num_double = 0
+        for atom in system:
+            if atom.element in ["O", "S"]:
+                num_oxygen_sulfur += 1
+            elif any(bond.type == "double" for bond in atom.bonds):
+                continue  # as in coumarin, which has a C=O group in the ring
+            elif atom.element == "C" or len(atom.bonds) == 2:
+                num_double += 1
+        return (num_double % 2) / num_oxygen_sulfur
+
+    @property
     def formal_charge(self):
         """Formal charge for this atom
 
@@ -260,12 +289,12 @@ class Mol2Atom:
             _LOGGER.warning("Correcting aromatic carbon bond order.")
             formal_charge = 0
         elif (
-            (self.type in ["O.2", "S.2"])
+            (self.element in ["O", "S"])
             and ([bond.type for bond in self.bonds] == ["aromatic"] * 2)
             and (formal_charge == -1)
         ):
-            # A lone pair is part of the aromatic system, as in thiophene
-            formal_charge = 0
+            # A lone pair of these atoms can be part of the aromatic system
+            formal_charge = self.aromatic_charge
         elif (
             (self.type in ["O.co2"])
             and (bond_order == 1)

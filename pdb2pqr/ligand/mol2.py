@@ -519,7 +519,7 @@ class Mol2Molecule:
             except ValueError as exc:
                 err = f"Error ({exc}) parsing atom line: {line}"
                 raise ValueError(err)
-            if len(line) > 8:
+            if len(words) > 8:
                 try:
                     atom.mol2charge = float(words[8])
                 except TypeError:

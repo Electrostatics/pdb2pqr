@@ -52,26 +52,16 @@ def test_peoe_charges():
     assert_almost_equal(test_charges, CHARGES_1HPX, verbose=True)
 
 
-@pytest.mark.parametrize(
-    "carbon, groups, expected",
-    [
-        ("C.cat", [("N.pl3", "2", 2), *[("N.pl3", "1", 2)] * 2], 1),
-        ("C.cat", [("N.2", "2", 2), *[("N.pl3", "1", 2)] * 2], 1),
-        ("C.cat", [("N.pl3", "ar", 2)] * 3, 1),
-        ("C.cat", [("N.2", "2", 1), *[("N.pl3", "1", 2)] * 2], 0),
-        ("C.2", [("N.2", "2", 2), ("N.pl3", "1", 2), ("H", "1", 0)], 1),
-    ],
-    ids=[
-        "guanidinium",
-        "guanidinium N.2",
-        "guanidinium ar",
-        "guanidine",
-        "formamidinium",
-    ],
-)
-def test_guanidinium_charge(carbon, groups, expected):
-    """Total charges of cations and equal charges of equivalent NH2 groups."""
+def amidine_charges(carbon, groups):
+    """Get the charges of the N atoms and of all atoms of a small amidine.
+
+    Each group is a N atom with its type, the type of its bond to the central
+    carbon atom, and its number of H atoms.
+    """
     types, bonds = [carbon], []
+    if len(groups) == 2:
+        types.append("H")
+        bonds.append("1 2 1")
     for atom_type, bond_type, num_hydrogen in groups:
         types.append(atom_type)
         center = len(types)
@@ -87,9 +77,34 @@ def test_guanidinium_charge(carbon, groups, expected):
     ligand.read(StringIO("\n".join(lines)))
     ligand.assign_parameters()
     atoms = ligand.atoms.values()
-    assert sum(atom.charge for atom in atoms) == pytest.approx(expected)
-    amino = [atom.charge for atom in atoms if atom.type == "N.pl3"]
-    assert amino == pytest.approx([amino[0]] * len(amino))
+    nitrogens = [atom.charge for atom in atoms if atom.element == "N"]
+    return nitrogens, [atom.charge for atom in atoms]
+
+
+@pytest.mark.parametrize(
+    "carbon, size",
+    [("C.cat", 3), ("C.2", 3), ("C.2", 2)],
+    ids=["guanidinium", "guanidinium C.2", "formamidinium"],
+)
+def test_amidinium_charges(carbon, size):
+    """The charges do not depend on the N atom with the double bond."""
+    _, expected = amidine_charges(carbon, [("N.pl3", "ar", 2)] * size)
+    assert sum(expected) == pytest.approx(1)
+    for position in range(size):
+        for atom_type in ["N.2", "N.pl3"]:
+            groups = [("N.pl3", "1", 2)] * size
+            groups[position] = (atom_type, "2", 2)
+            nitrogens, charges = amidine_charges(carbon, groups)
+            assert nitrogens == pytest.approx([nitrogens[0]] * size)
+            assert charges == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("carbon, size", [("C.cat", 3), ("C.2", 2)])
+def test_neutral_amidine_charge(carbon, size):
+    """Neutral guanidine and formamidine have the total charge 0."""
+    groups = [("N.2", "2", 1)] + [("N.pl3", "1", 2)] * (size - 1)
+    _, charges = amidine_charges(carbon, groups)
+    assert sum(charges) == pytest.approx(0)
 
 
 @pytest.mark.parametrize("input_mol2", ALL_LIGANDS)

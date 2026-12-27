@@ -190,7 +190,7 @@ def test_charmm_four_character_names_round_trip(tmp_path):
 
 
 def test_charmm_four_character_residue_names_are_aligned(tmp_path):
-    """CHARMM residue names such as GLUP and DISU keep PDB/PQR columns (#332)."""
+    """CHARMM residue names such as GLUP and ASPP keep PDB/PQR columns (#332)."""
     args = (
         "--log-level=INFO --ff=CHARMM --ffout=CHARMM --drop-water "
         "--with-ph=2 --titration-state-method=propka"
@@ -217,9 +217,14 @@ def test_charmm_four_character_residue_names_are_aligned(tmp_path):
         if len(line[17:21].strip()) == 4:
             four_char_atoms.add((line[17:21].strip(), line[12:16].strip()))
 
-    assert {("GLUP", "OE1"), ("GLUP", "OE2"), ("DISU", "1CB")} <= (
-        four_char_atoms
-    )
+    assert {
+        ("GLUP", "OE1"),
+        ("GLUP", "OE2"),
+        ("ASPP", "OD1"),
+        ("ASPP", "OD2"),
+        ("CTER", "OT1"),
+        ("CTER", "OT2"),
+    } <= four_char_atoms
 
 
 def test_charmm_four_character_residue_chain_round_trip(tmp_path):

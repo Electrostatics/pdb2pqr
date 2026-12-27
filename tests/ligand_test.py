@@ -270,6 +270,41 @@ def test_rings_linearly_fused():
     assert [len(ring) for ring in ligand.rings] == [6] * 7
 
 
+@pytest.mark.parametrize(
+    "ring, expected",
+    [
+        ("O CH CH CH CH", 0),  # furan
+        ("S CH CH CH CH", 0),  # thiophene
+        ("O CH N CH CH", 0),  # oxazole
+        ("O CH CH CO CH CH", 0),  # 4-pyranone
+        ("O CH CH CH CH CH", 1),  # pyrylium
+        ("S CH CH CH CH CH", 1),  # thiopyrylium
+        ("S CH S CH CH", 0.5),  # 1,3-dithiolylium with the total charge +1
+    ],
+)
+def test_formal_charge_heteroaromatic(ring, expected):
+    """Formal charges of O and S in rings with aromatic bonds."""
+    ring = ring.split()
+    names = {"C": "C.ar", "N": "N.ar", "O": "O.2", "S": "S.2", "H": "H"}
+    types = [names[atom[0]] for atom in ring]
+    bonds = [f"{i} {i % len(ring) + 1} ar" for i in range(1, len(ring) + 1)]
+    for i, atom in enumerate(ring, 1):
+        for substituent in atom[1:]:
+            types.append(names[substituent])
+            bonds.append(f"{i} {len(types)} {1 if substituent == 'H' else 2}")
+    lines = ["@<TRIPOS>ATOM"]
+    lines += [f"{i} X{i} {i} 0 0 {t} 1 LIG 0" for i, t in enumerate(types, 1)]
+    lines.append("@<TRIPOS>BOND")
+    lines += [f"{i} {bond}" for i, bond in enumerate(bonds, 1)]
+    ligand = Mol2Molecule()
+    ligand.read(StringIO("\n".join(lines)))
+    atoms = list(ligand.atoms.values())
+    ring_charges = [atom.formal_charge for atom in atoms[: len(ring)]]
+    assert ring_charges == [
+        expected if atom in ["O", "S"] else 0 for atom in ring
+    ]
+
+
 @pytest.mark.parametrize("input_pdb", ["1HPX"], ids=str)
 def test_ligand_biomolecule(input_pdb, tmp_path):
     """PROPKA non-regression tests on biomolecules without ligands."""

@@ -3,11 +3,12 @@
 import logging
 from argparse import Namespace
 from difflib import Differ
+from io import StringIO
 from pathlib import Path
 
 import pytest
 
-from pdb2pqr import main
+from pdb2pqr import main, pdb
 from pdb2pqr.io import read_dx, read_pqr, read_qcd, write_cube
 from pdb2pqr.structures import Atom
 
@@ -150,3 +151,24 @@ def test_dx2cube(tmp_path):
             _LOGGER.error(f"Found difference:  {diff}")
         raise ValueError
     _LOGGER.info("No differences found in output")
+
+
+@pytest.mark.parametrize(
+    "line, seq_num",
+    [
+        ("HET    AP5  A 215      64", 215),
+        ("HET    HEM  A1154      43", 1154),
+        (
+            "SEQADV 1ABC GLY A 1001  UNP  P69441    ALA   999 ENGINEERED MUTATION",
+            1001,
+        ),
+        (
+            "SEQADV 1ABC MET A -100  UNP  P69441              EXPRESSION TAG",
+            -100,
+        ),
+    ],
+)
+def test_read_pdb_sequence_number_columns(line, seq_num):
+    records, errors = pdb.read_pdb(StringIO(line + "\n"))
+    assert errors == []
+    assert records[0].seq_num == seq_num

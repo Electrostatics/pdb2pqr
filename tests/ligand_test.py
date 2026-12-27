@@ -266,6 +266,25 @@ def test_missing_bonds(section):
     assert (len(ligand.atoms), len(ligand.bonds)) == (7, 0)
 
 
+@pytest.mark.parametrize("section", ["", "@<TRIPOS>SET\n"])
+def test_number_of_bonds(section):
+    """The number of bonds must match a number in the header."""
+    text = Path("tests/data/acetate.mol2").read_text()
+    atoms, _, bonds = text.partition("@<TRIPOS>BOND\n")
+    first_bond = f"{bonds.splitlines()[0]}\n"
+    partial = f"{atoms}@<TRIPOS>BOND\n{first_bond}{section}"
+    with pytest.raises(ValueError, match="declares 6 bonds but has 1"):
+        Mol2Molecule().read(StringIO(partial))
+    with pytest.raises(ValueError, match="declares 5 bonds but has 6"):
+        Mol2Molecule().read(
+            StringIO(text.replace("7    6    1", "7    5    1"))
+        )
+    # The number is optional in the format.
+    ligand = Mol2Molecule()
+    ligand.read(StringIO(partial.replace("7    6    1", "7")))
+    assert (len(ligand.atoms), len(ligand.bonds)) == (7, 1)
+
+
 @pytest.mark.parametrize("input_mol2", ALL_LIGANDS)
 def test_rings(input_mol2):
     """Test assignment of torsion angles."""

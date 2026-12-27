@@ -538,14 +538,17 @@ class Mol2Molecule:
         """Routines for reading MOL2 file.
 
         :param mol2_file:  file-like object with MOL2 data
-        :raises ValueError:  for a second molecule or missing bonds
+        :raises ValueError:  for a second molecule or a wrong number of bonds
         """
         mol2_file = self.parse_atoms(mol2_file)
         mol2_file = self.parse_bonds(mol2_file)
         for line in mol2_file:
             self.starts_section(line.strip())
-        if self.num_bonds and not self.bonds:
-            err = f"MOL2 file declares {self.num_bonds} bonds but has none."
+        if self.num_bonds not in (None, len(self.bonds)):
+            err = (
+                f"MOL2 file declares {self.num_bonds} bonds but has "
+                f"{len(self.bonds)}."
+            )
             raise ValueError(err)
 
     @staticmethod

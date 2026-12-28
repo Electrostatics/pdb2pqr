@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from pdb2pqr import main
+from pdb2pqr import main, psize
 
 
 @pytest.mark.parametrize("entrypoint", ["main", "run_pdb2pqr"])
@@ -54,3 +54,31 @@ def test_propka_selection_is_unchanged():
     assert args.pka_method == "propka"
     assert args.ph == 6.5
     assert parser.parse_args(["input.pdb", "output.pqr"]).pka_method is None
+
+
+def test_apbs_input_counts_each_atom_once(tmp_path, monkeypatch):
+    """Count each atom in the generated PQR once when sizing the APBS grid."""
+    pqr = tmp_path / "output.pqr"
+    apbs = tmp_path / "output.in"
+    size = psize.Psize()
+    monkeypatch.setattr(psize, "Psize", lambda: size)
+
+    main.run_pdb2pqr(
+        [
+            "--ff=AMBER",
+            "--assign-only",
+            "--whitespace",
+            "--apbs-input",
+            apbs,
+            "tests/data/1A1P.pdb",
+            pqr,
+        ]
+    )
+
+    lines = pqr.read_text(encoding="utf-8").splitlines()
+    atoms = sum(line.startswith(("ATOM", "HETATM")) for line in lines)
+    assert atoms > 0
+    assert size.gotatom + size.gothet == atoms
+    text = apbs.read_text(encoding="utf-8")
+    assert f"mol pqr {pqr.name}" in text
+    assert "write pot dx" in text

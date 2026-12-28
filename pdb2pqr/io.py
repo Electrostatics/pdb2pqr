@@ -381,7 +381,6 @@ def dump_apbs(output_pqr, output_path):
     """
     method = "mg-auto"
     size = psize.Psize()
-    size.parse_input(output_pqr)
     size.run_psize(output_pqr)
     input_ = inputgen.Input(output_pqr, size, method, 0, potdx=True)
     input_.print_input_files(output_path)

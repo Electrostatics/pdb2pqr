@@ -162,6 +162,17 @@ def test_whitespace_option_output():
     assert_extents(size, [-21.527, 36.762, -17.369], 1.6612)
 
 
+def test_pdb_numeric_segment_id():
+    """A numeric segment ID with no element must not become the radius."""
+    line = (
+        "ATOM      1  CA  ALA A   1       1.000   2.000   3.000"
+        "  1.00 20.00      1234"
+    )
+    size = parse(line)
+    assert size.charge == pytest.approx(1.0)
+    assert_extents(size, [1.0, 2.0, 3.0], 20.0)
+
+
 def test_pdb_occupancy_and_temperature_factor_without_separator():
     """PDB occupancy and temperature factor are read by column if needed."""
     line = (

@@ -39,6 +39,8 @@ OFRAC = 0.1
 REDFAC = 0.25
 #: A fixed-column PDB/PQR coordinate field: right-aligned ``%8.3f``
 _FIXED_COORD = re.compile(r" *-?\d+\.\d{3}")
+#: PDB occupancy and temperature factor: right-aligned ``%6.2f``
+_PDB_PARAMETER = re.compile(r" *-?\d+\.\d{2}")
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -69,28 +71,33 @@ def _is_shifted_pqr_record(line):
 def parse_atom_fields(line):
     """Get the coordinates, charge, and radius from an ATOM/HETATM record.
 
-    Records whose coordinates, charge, and radius are separate
-    whitespace-delimited fields are read as written.  Otherwise,
-    fixed-column records (coordinates in columns 31-54) are read by column,
-    because adjacent coordinates can run together with no separator (e.g.,
-    ``15.180-188.097`` or ``15.1801188.097``).  A record is only treated as
-    fixed-column if columns 28-30 are blank, or it matches the shifted PQR
-    layout for a four-character residue name with a chain ID and an insertion
-    code in column 28, and each coordinate field is a right-aligned ``%8.3f``
-    number; otherwise, numbers that happen to sit at those columns in a
-    whitespace-delimited record would be silently misread.
-
-    For PDB records, the two fields after the coordinates are occupancy and
-    temperature factor, which are returned as charge and radius.
+    Fixed-column PDB records can have trailing metadata, so their occupancy
+    and temperature factor are read from columns 55-66 as charge and radius.
+    PQR records with separate whitespace-delimited coordinates, charge, and
+    radius are read as written.  If adjacent coordinates run together (e.g.,
+    ``15.180-188.097`` or ``15.1801188.097``), use columns 31-54 instead.
 
     :param str line:  ATOM or HETATM record
     :return:  (center, charge, radius)
     :rtype:  ([float, float, float], float, float)
     :raises ValueError:  if the record cannot be parsed in either format
     """
-    # Prefer whitespace fields when the coordinates, charge, and radius are
-    # present as separate fields, so a whitespace-delimited record that
-    # happens to line up with the fixed columns is read as written.
+    # Standard records leave columns 28-30 blank. The shifted PQR layout
+    # can put an insertion code in column 28 instead.
+    fixed_prefix = not line[27:30].strip() or _is_shifted_pqr_record(line)
+    center = None
+    if fixed_prefix and all(
+        _FIXED_COORD.fullmatch(line[col : col + 8]) for col in (30, 38, 46)
+    ):
+        center = [float(line[col : col + 8]) for col in (30, 38, 46)]
+        # PDB reserves columns 67-72 before the segment ID. A numeric ID
+        # would otherwise displace x from the last five whitespace fields.
+        if line[66:72] == "      " and all(
+            _PDB_PARAMETER.fullmatch(line[col : col + 6]) for col in (54, 60)
+        ):
+            return center, float(line[54:60]), float(line[60:66])
+
+    # A whitespace-delimited PQR record can also line up with fixed columns.
     words = line.split()
     try:
         values = [float(word) for word in words[-5:]]
@@ -99,16 +106,7 @@ def parse_atom_fields(line):
     if len(words) >= 6 and len(values) >= 5:
         return values[0:3], values[3], values[4]
 
-    # Standard fixed-column records leave columns 28-30 blank.  PQR output
-    # with a four-character residue name and a chain ID shifts the chain,
-    # residue number, and insertion code one column right (see
-    # structures.Atom.get_common_string_rep), so an insertion code can sit
-    # in column 28 with columns 29-30 left blank.
-    fixed_prefix = not line[27:30].strip() or _is_shifted_pqr_record(line)
-    if fixed_prefix and all(
-        _FIXED_COORD.fullmatch(line[col : col + 8]) for col in (30, 38, 46)
-    ):
-        center = [float(line[col : col + 8]) for col in (30, 38, 46)]
+    if center is not None:
         fields = line[54:].split()
         try:
             return center, float(fields[0]), float(fields[1])

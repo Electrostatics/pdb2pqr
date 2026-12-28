@@ -1654,7 +1654,7 @@ class FORMUL(BaseRecord):
         super().__init__(line)
         self.comp_num = int(line[8:10].strip())
         self.hetatm_id = line[12:15].strip()
-        self.asterisk = line[19].strip()
+        self.asterisk = line[18].strip()
         self.text = line[19:70].strip()
 
 
@@ -2486,7 +2486,7 @@ class OBSLTE(BaseRecord):
         self.replace_id_codes.append(line[51:55].strip())
         self.replace_id_codes.append(line[56:60].strip())
         self.replace_id_codes.append(line[61:65].strip())
-        self.replace_id_codes.append(line[67:70].strip())
+        self.replace_id_codes.append(line[66:70].strip())
 
 
 @register_line_parser

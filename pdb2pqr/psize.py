@@ -39,36 +39,77 @@ OFRAC = 0.1
 REDFAC = 0.25
 #: A fixed-column PDB/PQR coordinate field: right-aligned ``%8.3f``
 _FIXED_COORD = re.compile(r" *-?\d+\.\d{3}")
+#: PDB occupancy and temperature factor: right-aligned ``%6.2f``
+_PDB_PARAMETER = re.compile(r" *-?\d+\.\d{2}")
 _LOGGER = logging.getLogger(__name__)
+
+
+def _is_shifted_pqr_record(line):
+    """Check for the shifted four-character residue/chain PQR layout.
+
+    PQR output for a four-character residue name with a chain ID writes the
+    residue name in columns 18-21, a separator in column 22, the chain ID in
+    column 23, the residue number in columns 24-27, the insertion code in
+    column 28, and leaves columns 29-30 blank.  See
+    :meth:`pdb2pqr.structures.Atom.get_common_string_rep`.
+    """
+    res_name = line[17:21]
+    res_seq = line[23:27]
+    return (
+        line[16:17] == " "
+        and len(res_name) == 4
+        and not any(char.isspace() for char in res_name)
+        and line[21:22] == " "
+        and bool(line[22:23].strip())
+        and len(res_seq) == 4
+        and res_seq.strip().lstrip("+-").isdigit()
+        and bool(line[27:28].strip())
+        and not line[28:30].strip()
+    )
 
 
 def parse_atom_fields(line):
     """Get the coordinates, charge, and radius from an ATOM/HETATM record.
 
-    Fixed-column records (coordinates in columns 31-54) are read by column,
-    because adjacent coordinates can run together with no separator (e.g.,
-    ``15.180-188.097`` or ``15.1801188.097``).  A record is only treated as
-    fixed-column if columns 28-30 are blank and each coordinate field is a
-    right-aligned ``%8.3f`` number; otherwise, numbers that happen to sit at
-    those columns in a whitespace-delimited record would be silently
-    misread.  All other records are parsed as whitespace-delimited, where the
-    last five fields are x, y, z, charge, and radius.
-
-    For PDB records, the two fields after the coordinates are occupancy and
-    temperature factor, which are returned as charge and radius.
+    Fixed-column PDB records can have trailing metadata, so their occupancy
+    and temperature factor are read from columns 55-66 as charge and radius.
+    PQR records with separate whitespace-delimited coordinates, charge, and
+    radius are read as written.  If adjacent coordinates run together (e.g.,
+    ``15.180-188.097`` or ``15.1801188.097``), use columns 31-54 instead.
 
     :param str line:  ATOM or HETATM record
     :return:  (center, charge, radius)
     :rtype:  ([float, float, float], float, float)
     :raises ValueError:  if the record cannot be parsed in either format
     """
-    if not line[27:30].strip() and all(
+    # Standard records leave columns 28-30 blank. The shifted PQR layout
+    # can put an insertion code in column 28 instead.
+    fixed_prefix = not line[27:30].strip() or _is_shifted_pqr_record(line)
+    center = None
+    if fixed_prefix and all(
         _FIXED_COORD.fullmatch(line[col : col + 8]) for col in (30, 38, 46)
     ):
         center = [float(line[col : col + 8]) for col in (30, 38, 46)]
-        words = line[54:].split()
+        # PDB reserves columns 67-72 before the segment ID. A numeric ID
+        # would otherwise displace x from the last five whitespace fields.
+        if line[66:72] == "      " and all(
+            _PDB_PARAMETER.fullmatch(line[col : col + 6]) for col in (54, 60)
+        ):
+            return center, float(line[54:60]), float(line[60:66])
+
+    # A whitespace-delimited PQR record can also line up with fixed columns.
+    words = line.split()
+    try:
+        values = [float(word) for word in words[-5:]]
+    except ValueError:
+        values = []
+    if len(words) >= 6 and len(values) >= 5:
+        return values[0:3], values[3], values[4]
+
+    if center is not None:
+        fields = line[54:].split()
         try:
-            return center, float(words[0]), float(words[1])
+            return center, float(fields[0]), float(fields[1])
         except (IndexError, ValueError):
             pass
         try:
@@ -79,14 +120,7 @@ def parse_atom_fields(line):
             raise ValueError(
                 f"Unable to parse atom record: {line.rstrip()}"
             ) from err
-    words = line.split()
-    try:
-        values = [float(word) for word in words[-5:]]
-    except ValueError:
-        values = []
-    if len(words) < 6 or len(values) < 5:
-        raise ValueError(f"Unable to parse atom record: {line.rstrip()}")
-    return values[0:3], values[3], values[4]
+    raise ValueError(f"Unable to parse atom record: {line.rstrip()}")
 
 
 class Psize:

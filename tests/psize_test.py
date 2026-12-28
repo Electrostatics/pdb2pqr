@@ -3,6 +3,7 @@
 import pytest
 
 from pdb2pqr import psize
+from pdb2pqr.structures import Atom
 
 
 def fixed_pqr_line(x, y, z, charge=-0.25, radius=1.5, record="ATOM"):
@@ -95,6 +96,63 @@ def test_fixed_columns_without_separators(x, y, z):
     assert_extents(size, [x, y, z], 1.5)
 
 
+def test_writer_output_with_insertion_code_and_adjacent_coordinates():
+    """A four-character residue with a chain and insertion code reads back."""
+    atom = Atom(type_="ATOM")
+    atom.serial = 75
+    atom.name = "OE1"
+    atom.res_name = "GLUP"
+    atom.chain_id = "P"
+    atom.res_seq = 54
+    atom.ins_code = "A"
+    atom.x = atom.y = atom.z = 1234.567
+    atom.charge = -0.61
+    atom.radius = 1.77
+    atom.ffcharge = -0.61
+
+    line = atom.get_pqr_string(chainflag=True)
+
+    assert line[27:30] == "A  "
+    size = parse(line)
+    assert size.gotatom == 1
+    assert size.charge == pytest.approx(-0.61)
+    assert_extents(size, [1234.567, 1234.567, 1234.567], 1.77)
+
+
+def test_whitespace_record_with_shifted_prefix_columns():
+    """Numbers in the shifted insertion-code columns are not fixed-column."""
+    line = (
+        "ATOM 100001 CA ALA A   12345"
+        "     1.000   2.000   3.0004 -0.2500 1.5000"
+    )
+    size = parse(line)
+    assert size.gotatom == 1
+    assert size.charge == pytest.approx(-0.25)
+    assert_extents(size, [1.0, 2.0, 3.0004], 1.5)
+
+
+def test_whitespace_record_matching_shifted_columns():
+    """Separate whitespace x/y/z/charge/radius fields are read as written."""
+    line = (
+        "ATOM      1  OE1 GLUP P 1234"
+        "     1.000   2.000   3.0004 -0.2500 1.5000"
+    )
+    size = parse(line)
+    assert size.gotatom == 1
+    assert size.charge == pytest.approx(-0.25)
+    assert_extents(size, [1.0, 2.0, 3.0004], 1.5)
+
+
+def test_fixed_columns_with_insertion_code_in_column_27():
+    """A standard fixed-column record with an insertion code still parses."""
+    line = fixed_pqr_line(1234.567, 1234.567, 1234.567)
+    line = line[:26] + "A" + line[27:]
+    assert line[26:30] == "A   "
+    size = parse(line)
+    assert size.charge == pytest.approx(-0.25)
+    assert_extents(size, [1234.567, 1234.567, 1234.567], 1.5)
+
+
 def test_whitespace_option_output():
     """Records written with ``--whitespace`` are parsed by whitespace."""
     line = "HETATM10570  O    HOH   326     -21.527   36.762  -17.369 -0.8340 1.6612"
@@ -102,6 +160,17 @@ def test_whitespace_option_output():
     assert size.gothet == 1
     assert size.charge == pytest.approx(-0.834)
     assert_extents(size, [-21.527, 36.762, -17.369], 1.6612)
+
+
+def test_pdb_numeric_segment_id():
+    """A numeric segment ID with no element must not become the radius."""
+    line = (
+        "ATOM      1  CA  ALA A   1       1.000   2.000   3.000"
+        "  1.00 20.00      1234"
+    )
+    size = parse(line)
+    assert size.charge == pytest.approx(1.0)
+    assert_extents(size, [1.0, 2.0, 3.0], 20.0)
 
 
 def test_pdb_occupancy_and_temperature_factor_without_separator():

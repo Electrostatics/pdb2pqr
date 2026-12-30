@@ -199,6 +199,36 @@ class Mol2Atom:
         return self.type.split(".")[0].upper()
 
     @property
+    def cationic_nitrogens(self):
+        """Nitrogen atoms of a cationic group with this central carbon atom.
+
+        A guanidinium or amidinium group has a double bond to one of its
+        nitrogen atoms.  The choice of this atom in the file is arbitrary.
+        The atom has three bonded atoms.  In the neutral groups, the nitrogen
+        atom with the double bond has only two bonded atoms.
+
+        :return:  nitrogen atoms; empty for all other atoms
+        :rtype:  list
+        """
+        nitrogens = [
+            atom
+            for atom in self.bonded_atoms
+            if atom.element == "N" and len(atom.bonded_atoms) == 3
+        ]
+        double_bonded = [
+            atom
+            for bond in self.bonds
+            for atom in bond.atoms
+            if bond.type != "single" and atom is not self
+        ]
+        is_cation = (
+            self.element == "C"
+            and len(double_bonded) > 0
+            and all(atom in nitrogens for atom in double_bonded)
+        )
+        return nitrogens if is_cation else []
+
+    @property
     def bond_order(self):
         """Total number of electrons in bonds with other atoms.
 
@@ -224,12 +254,49 @@ class Mol2Atom:
         return order
 
     @property
+    def aromatic_charge(self):
+        """Formal charge of an O or S atom with two aromatic bonds.
+
+        Each C atom and each N atom with two bonds needs one double bond.  An
+        even number of these atoms can form the double bonds without O and S,
+        which are neutral, as in furan and coumarin.  With an odd number, one
+        O or S atom has a double bond and the charge +1, as in pyrylium.  The
+        O and S atoms of the aromatic system share this charge.
+
+        :return:  formal charge
+        :rtype:  float
+        """
+        system = [self]
+        for atom in system:
+            for bond in atom.bonds:
+                if bond.type == "aromatic":
+                    system += [a for a in bond.atoms if a not in system]
+        num_oxygen_sulfur = 0
+        num_double = 0
+        for atom in system:
+            if atom.element in ["O", "S"]:
+                num_oxygen_sulfur += 1
+            elif any(bond.type == "double" for bond in atom.bonds):
+                continue  # as in coumarin, which has a C=O group in the ring
+            elif atom.element == "C" or len(atom.bonds) == 2:
+                num_double += 1
+        return (num_double % 2) / num_oxygen_sulfur
+
+    @property
     def formal_charge(self):
         """Formal charge for this atom
 
         :return:  formal charge for this atom
         :rtype:  int
         """
+        if len(self.cationic_nitrogens) == 3:
+            # Carbon atom of a guanidinium group
+            return 1
+        groups = [atom.cationic_nitrogens for atom in self.bonded_atoms]
+        groups = [group for group in groups if self in group]
+        if groups:
+            # The two nitrogen atoms of an amidinium group share its charge
+            return sum(1 / len(group) for group in groups if len(group) < 3)
         element = self.type.split(".")[0]
         valence = VALENCE_BY_ELEMENT[element]
         nonbonded = NONBONDED_BY_TYPE[self.type]
@@ -260,6 +327,13 @@ class Mol2Atom:
             _LOGGER.warning("Correcting aromatic carbon bond order.")
             formal_charge = 0
         elif (
+            (self.element in ["O", "S"])
+            and ([bond.type for bond in self.bonds] == ["aromatic"] * 2)
+            and (formal_charge == -1)
+        ):
+            # A lone pair of these atoms can be part of the aromatic system
+            formal_charge = self.aromatic_charge
+        elif (
             (self.type in ["O.co2"])
             and (bond_order == 1)
             and (formal_charge != -0.5)
@@ -274,7 +348,7 @@ class Mol2Atom:
             # CO2 bond orders are hardly ever set correctly in MOL2
             formal_charge = 0
         elif (
-            (self.type in ["N.3"])
+            (self.type in ["N.2", "N.3"])
             and (bond_order == 4)
             and (formal_charge == -1)
         ):
@@ -307,6 +381,8 @@ class Mol2Molecule:
     def __init__(self):
         self.atoms = OrderedDict()
         self.bonds = []
+        # Number of bonds declared in the MOLECULE section
+        self.num_bonds = None
         self.torsions = set()
         self.rings = set()
         self.serial = None
@@ -462,12 +538,37 @@ class Mol2Molecule:
         """Routines for reading MOL2 file.
 
         :param mol2_file:  file-like object with MOL2 data
+        :raises ValueError:  for a second molecule or a wrong number of bonds
         """
         mol2_file = self.parse_atoms(mol2_file)
         mol2_file = self.parse_bonds(mol2_file)
+        for line in mol2_file:
+            self.starts_section(line.strip())
+        if self.num_bonds not in (None, len(self.bonds)):
+            err = (
+                f"MOL2 file declares {self.num_bonds} bonds but has "
+                f"{len(self.bonds)}."
+            )
+            raise ValueError(err)
+
+    @staticmethod
+    def starts_section(line):
+        """Test whether a line starts another section of the same molecule.
+
+        :param line:  line of MOL2 file
+        :type line:  str
+        :return:  whether the line starts a section
+        :rtype:  bool
+        :raises ValueError:  if the line starts a second molecule
+        """
+        if line.startswith("@<TRIPOS>MOLECULE"):
+            raise ValueError("MOL2 file has more than one molecule.")
+        return line.startswith("@<TRIPOS>")
 
     def parse_atoms(self, mol2_file):
         """Parse @<TRIPOS>ATOM section of file.
+
+        Also gets the declared number of bonds from the MOLECULE section.
 
         :param mol2_file:  file-like object with MOL2 data
         :return:  file-like object advanced to bonds section
@@ -475,17 +576,30 @@ class Mol2Molecule:
         :raises TypeError:  for bad charge entries
         """
         # Skip material before atoms section
+        header = []
         for line in mol2_file:
             if "@<TRIPOS>ATOM" in line:
                 break
+            if "@<TRIPOS>MOLECULE" in line:
+                header = [line]
+            elif header:
+                header.append(line)
             _LOGGER.debug(f"Skipping: {line.strip()}")
+        # The numbers of atoms and bonds follow the name of the molecule
+        counts = header[2].split() if len(header) > 2 else []
+        if len(counts) > 1 and counts[1].isdigit():
+            self.num_bonds = int(counts[1])
         duplicates = set()
+        skip = False
         for line in mol2_file:
             line = line.strip()
             if not line:
                 continue
             if "@<TRIPOS>BOND" in line:
                 break
+            skip = self.starts_section(line) or skip
+            if skip:
+                continue
             words = line.split()
             if len(words) < 8:
                 err = f"Bad entry in MOL2 file: {line}"
@@ -512,7 +626,7 @@ class Mol2Molecule:
             except ValueError as exc:
                 err = f"Error ({exc}) parsing atom line: {line}"
                 raise ValueError(err)
-            if len(line) > 8:
+            if len(words) > 8:
                 try:
                     atom.mol2charge = float(words[8])
                 except TypeError:
@@ -536,14 +650,14 @@ class Mol2Molecule:
         Also sets up torsions and rings.
 
         :param mol2_file:  file-like object with MOL2 data
-        :return:  file-like object advanced to SUBSTRUCTURE section
+        :return:  file-like object advanced past the BOND section
         """
         atom_names = list(self.atoms.keys())
         for line in mol2_file:
             line = line.strip()
             if not line:
                 continue
-            if "@<TRIPOS>SUBSTRUCTURE" in line:
+            if self.starts_section(line):
                 break
             words = line.split()
             if len(words) < 4:

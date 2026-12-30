@@ -52,6 +52,7 @@
     <residue>
         <name>ASH</name>
         <useresname>ASP</useresname>
+        <outresname>ASPP</outresname>
     </residue>
     <residue>
         <name>ASH</name>
@@ -64,6 +65,7 @@
     <residue>
         <name>GLH</name>
         <useresname>GLU</useresname>
+        <outresname>GLUP</outresname>
     </residue>
     <residue>
         <name>GLH</name>
@@ -103,13 +105,16 @@
     <residue>
         <name>CYX</name>
         <useresname>DISU</useresname>
+        <outresname>CYS</outresname>
         <atom>
             <name>CB</name>
             <useatomname>1CB</useatomname>
+            <outatomname>CB</outatomname>
         </atom>
         <atom>
             <name>SG</name>
             <useatomname>1SG</useatomname>
+            <outatomname>SG</outatomname>
         </atom>
     </residue>
     <residue>

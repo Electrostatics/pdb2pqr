@@ -261,13 +261,35 @@ class Atom:
         atom.radius = float(words.pop(0))
         return atom
 
-    def get_common_string_rep(self, chainflag=False, pqr_safe=False):
+    @property
+    def pdb_res_name(self):
+        """Residue name for PDB files, which have three columns for it.
+
+        Longer names of a naming scheme, such as ``GLUP``, are replaced by the
+        name of the residue.
+
+        :return:  residue name
+        :rtype:  str
+        """
+        if len(self.res_name) > 3 and self.residue is not None:
+            return self.residue.name
+        return self.res_name
+
+    def get_common_string_rep(
+        self, chainflag=False, pqr_safe=False, res_name=None
+    ):
         """Returns a string of the common column of the new atom type.
 
         Uses the :class:`ATOM` string output but changes the first field to
         either be ``ATOM`` or ``HETATM`` as necessary.
         This is used to create the output for PQR and PDB files.
 
+        :param chainflag:  whether to include the chain identifier
+        :type chainflag:  bool
+        :param pqr_safe:  whether to separate long names by whitespace
+        :type pqr_safe:  bool
+        :param res_name:  residue name to use instead of :attr:`res_name`
+        :type res_name:  str
         :return:  string with ATOM/HETATM field set appropriately
         :rtype:  str
         """
@@ -277,31 +299,32 @@ class Atom:
         tstr = f"{self.serial:d}"
         outstr += str.rjust(tstr, 5)[:5]
         outstr += " "
+        if res_name is None:
+            res_name = self.res_name
         tstr = self.name
-        long_name = len(tstr) == 4 or len(tstr.strip("FLIP")) == 4
-        # A 4-character atom name beside a 4-character residue name needs a
-        # separator; borrow it from the padding before the x coordinate.
-        borrow = pqr_safe and long_name and len(self.res_name) == 4
-        if long_name:
-            outstr += str.ljust(tstr, 4)[:4] + (" " if borrow else "")
-        elif pqr_safe and len(tstr) == 3 and len(self.res_name) == 4:
-            # Keep four-character PQR residue names whitespace-delimited while
-            # preserving the width of the atom-name field.
-            outstr += str.ljust(tstr, 3)[:3] + " "
-        else:
-            outstr += " " + str.ljust(tstr, 3)[:3]
-        tstr = self.res_name
-        if len(tstr) == 4:
+        if len(tstr) == 4 or len(tstr.strip("FLIP")) == 4:
             outstr += str.ljust(tstr, 4)[:4]
         else:
             outstr += " " + str.ljust(tstr, 3)[:3]
-        outstr += " "
-        tstr = self.chain_id if chainflag else ""
-        outstr += str.ljust(tstr, 1)[:1]
+        # The residue name fills the four-character field in columns 18-21,
+        # after the blank in column 17; three-character names keep their
+        # trailing blank.  A four-character residue next to a chain ID fills
+        # the blank before it, so PQR output (whitespace-delimited) inserts a
+        # separator and borrows the last padding column before x to keep the
+        # record 69 columns wide.
+        tstr = res_name
+        outstr += " " + str.ljust(tstr, 4)[:4]
+        chain = self.chain_id if chainflag else ""
+        chain_sep = pqr_safe and bool(chain) and len(res_name) >= 4
+        if chain_sep:
+            outstr += " "
+        outstr += str.ljust(chain, 1)[:1]
         tstr = f"{self.res_seq:d}"
         outstr += str.rjust(tstr, 4)[:4]
-        pad = "  " if borrow else "   "
-        outstr += f"{self.ins_code}{pad}" if self.ins_code != "" else f" {pad}"
+        if chain_sep:
+            outstr += f"{self.ins_code}  " if self.ins_code != "" else "   "
+        else:
+            outstr += f"{self.ins_code}   " if self.ins_code != "" else "    "
         tstr = f"{self.x:8.3f}"
         outstr += str.ljust(tstr, 8)[:8]
         tstr = f"{self.y:8.3f}"
@@ -345,7 +368,9 @@ class Atom:
         :return:  string with ATOM/HETATM field set appropriately
         :rtype:  str
         """
-        outstr = self.get_common_string_rep(chainflag=True)
+        outstr = self.get_common_string_rep(
+            chainflag=True, res_name=self.pdb_res_name
+        )
         outstr += f"{self.occupancy:>6.2f}{self.temp_factor:>6.2f}      "
         outstr += f"{self.seg_id:4.4s}{self.element:>2.2s}{self.charge:2.2s}"
         return outstr

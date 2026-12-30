@@ -109,6 +109,9 @@ def assign_terms(atoms, term_dict):
         atom_type = atom.type.upper()
         if atom_type == "O.3":
             atom_type = "O.OH"
+        elif atom_type == "N.2" and len(atom.bonded_atoms) == 3:
+            # Equivalent to the N.pl3 atoms of guanidinium and amidinium
+            atom_type = "N.PL3"
         try:
             atom.poly_terms = term_dict[atom_type]
         except KeyError as e:

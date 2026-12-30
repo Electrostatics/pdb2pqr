@@ -123,6 +123,7 @@ NONBONDED_BY_TYPE = {
     "C.2": 0,
     "C.3": 0,
     "C.ar": 0,
+    "C.cat": 0,
     "Ca": 0,
     "Cl": 6,
     "F": 6,

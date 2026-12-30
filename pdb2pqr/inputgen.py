@@ -52,7 +52,7 @@ class Elec:
         # the per-grid dime rather than the global dime.
         self.dime = size.ngrid
         gmem = (
-            200.0
+            size.gmemfac
             * self.dime[0]
             * self.dime[1]
             * self.dime[2]

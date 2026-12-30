@@ -3,11 +3,12 @@
 import logging
 from argparse import Namespace
 from difflib import Differ
+from io import StringIO
 from pathlib import Path
 
 import pytest
 
-from pdb2pqr import main
+from pdb2pqr import main, pdb
 from pdb2pqr.io import read_dx, read_pqr, read_qcd, write_cube
 from pdb2pqr.structures import Atom
 
@@ -61,6 +62,105 @@ def test_print_pdb_rejects_unrepresentable_atoms(tmp_path, atoms, reason):
         )
 
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "res_name"),
+    [
+        ("N", "GLU"),
+        ("CA", "GLU"),
+        ("OE1", "GLU"),
+        ("N", "GLUP"),
+        ("CG", "GLUP"),
+        ("OE1", "GLUP"),
+        ("1CB", "DISU"),
+        ("H5''", "5TER"),
+    ],
+)
+def test_pqr_output_keeps_standard_columns_for_four_character_residues(
+    name, res_name
+):
+    """Four-character residue names stay in columns 18-21 when chain is omitted."""
+    atom = _make_atom(serial=855, chain_id="P", res_seq=54, x=12.441)
+    atom.name = name
+    atom.res_name = res_name
+    atom.y = 4.942
+    atom.z = -21.757
+    atom.ffcharge = -0.55
+    atom.radius = 1.7
+
+    line = atom.get_pqr_string()
+
+    assert len(line) == 69
+    assert line[0:6] == "ATOM  "
+    assert line[6:11] == "  855"
+    assert line[11] == " "
+    expected_name = (
+        name.ljust(4)[:4] if len(name) == 4 else " " + name.ljust(3)[:3]
+    )
+    assert line[12:16] == expected_name
+    assert line[16] == " "
+    assert line[17:21] == res_name.ljust(4)[:4]
+    assert line[21] == " "
+    assert line[22:26] == "  54"
+    assert line[26:30] == "    "
+    assert line[30:38] == "  12.441"
+    assert line[38:46] == "   4.942"
+    assert line[46:54] == " -21.757"
+    assert line[54:62] == " -0.5500"
+    assert line[62:69] == " 1.7000"
+
+
+@pytest.mark.parametrize(
+    ("name", "res_name"),
+    [
+        ("N", "GLUP"),
+        ("CG", "GLUP"),
+        ("OE1", "GLUP"),
+        ("1CB", "DISU"),
+        ("H5''", "5TER"),
+    ],
+)
+def test_pqr_output_round_trips_chain_after_four_character_residue(
+    name, res_name
+):
+    """A chain ID stays a separate token after a four-character residue name."""
+    atom = _make_atom(serial=855, chain_id="P", res_seq=54, x=12.441)
+    atom.name = name
+    atom.res_name = res_name
+    atom.y = 4.942
+    atom.z = -21.757
+    atom.ffcharge = -0.55
+    atom.radius = 1.7
+
+    line = atom.get_pqr_string(chainflag=True)
+
+    assert len(line) == 69
+    expected_name = (
+        name.ljust(4)[:4] if len(name) == 4 else " " + name.ljust(3)[:3]
+    )
+    assert line[12:16] == expected_name
+    assert line[16] == " "
+    assert line[17:21] == res_name.ljust(4)[:4]
+    assert line[21] == " "
+    assert line[22] == "P"
+    assert line[23:27] == "  54"
+    assert line[27:30] == "   "
+    assert line[30:38] == "  12.441"
+    assert line[54:62] == " -0.5500"
+    assert line[62:69] == " 1.7000"
+    assert line.split()[2:6] == [name, res_name, "P", "54"]
+
+    parsed = Atom.from_pqr_line(line)
+    assert parsed.name == name
+    assert parsed.res_name == res_name
+    assert parsed.chain_id == "P"
+    assert parsed.res_seq == 54
+    assert parsed.x == pytest.approx(12.441)
+    assert parsed.y == pytest.approx(4.942)
+    assert parsed.z == pytest.approx(-21.757)
+    assert parsed.charge == pytest.approx(-0.55)
+    assert parsed.radius == pytest.approx(1.7)
 
 
 def test_print_pdb_writes_representable_atoms(tmp_path):
@@ -150,3 +250,42 @@ def test_dx2cube(tmp_path):
             _LOGGER.error(f"Found difference:  {diff}")
         raise ValueError
     _LOGGER.info("No differences found in output")
+
+
+@pytest.mark.parametrize(
+    "line, seq_num",
+    [
+        ("HET    AP5  A 215      64", 215),
+        ("HET    HEM  A1154      43", 1154),
+        (
+            "SEQADV 1ABC GLY A 1001  UNP  P69441    ALA   999 ENGINEERED MUTATION",
+            1001,
+        ),
+        (
+            "SEQADV 1ABC MET A -100  UNP  P69441              EXPRESSION TAG",
+            -100,
+        ),
+    ],
+)
+def test_read_pdb_sequence_number_columns(line, seq_num):
+    records, errors = pdb.read_pdb(StringIO(line + "\n"))
+    assert errors == []
+    assert records[0].seq_num == seq_num
+
+
+@pytest.mark.parametrize("blank", ["\n", "   \n", "\r\n"])
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_read_pdb_skips_blank_lines(blank, position):
+    lines = [
+        "ATOM      1  N   GLY A   1      11.104   6.134  -6.504\n",
+        "ATOM      2  CA  GLY A   1      11.639   6.071  -5.147\n",
+        "END\n",
+    ]
+    lines.insert(position, blank)
+    records, errors = pdb.read_pdb(StringIO("".join(lines)))
+    assert errors == []
+    assert [type(record) for record in records] == [
+        pdb.ATOM,
+        pdb.ATOM,
+        pdb.END,
+    ]

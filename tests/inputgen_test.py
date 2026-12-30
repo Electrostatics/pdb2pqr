@@ -196,3 +196,13 @@ def test_cli_grid_options_are_used(tmp_path, monkeypatch, options, expected):
     """Grid sizing options given on the command line change the input."""
     text = run_inputgen(tmp_path, monkeypatch, *options)
     assert expected in text
+
+
+def test_gmemfac_selects_para():
+    size = make_size((97, 97, 97), nsmall=(65, 97, 97))
+    assert gmem(size.ngrid) < size.gmemceil
+    elec = Elec("mol.pqr", size, "", asyncflag=False)
+    assert elec.method == "mg-auto"
+    size.gmemfac = 500
+    elec = Elec("mol.pqr", size, "", asyncflag=False)
+    assert elec.method == "mg-para"

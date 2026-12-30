@@ -1002,23 +1002,15 @@ class Biomolecule:
                     else:
                         self.apply_patch("ASH", residue)
                 elif resname == "CYS" and ph >= value:
-                    if force_field in ["charmm", "peoepb"]:
-                        warn = (key, "negative")
-                        _LOGGER.warning(warn)
-                    elif residue.is_c_term and force_field in [
-                        "amber",
-                        "tyl06",
-                        "swanson",
-                    ]:
-                        warn = (key, "negative at C-Terminal")
-                        _LOGGER.warning(warn)
-                    elif residue.is_n_term and force_field in [
-                        "amber",
-                        "tyl06",
-                        "swanson",
-                    ]:
-                        warn = (key, "negative at N-Terminal")
-                        _LOGGER.warning(warn)
+                    if force_field in ["charmm", "peoepb"] or (
+                        force_field in ["amber", "tyl06", "swanson"]
+                        and (residue.is_c_term or residue.is_n_term)
+                    ):
+                        _LOGGER.warning(
+                            f"PROPKA predicted a negative {key}, but PDB2PQR "
+                            f"kept it neutral because it has no negative "
+                            f"state for this residue and force field."
+                        )
                     else:
                         self.apply_patch("CYM", residue)
                 elif resname == "GLU" and ph < value:
@@ -1041,21 +1033,15 @@ class Biomolecule:
                 elif resname == "HIS" and ph < value:
                     self.apply_patch("HIP", residue)
                 elif resname == "LYS" and ph >= value:
-                    if force_field in ["charmm", "peoepb"]:
-                        warn = (key, "neutral")
-                        _LOGGER.warning(warn)
-                    elif (
+                    if force_field in ["charmm", "peoepb"] or (
                         force_field in ["amber", "tyl06", "swanson"]
-                        and residue.is_c_term
+                        and (residue.is_c_term or residue.is_n_term)
                     ):
-                        warn = (key, "neutral at C-Terminal")
-                        _LOGGER.warning(warn)
-                    elif (
-                        force_field in ["amber", "tyl06", "swanson"]
-                        and residue.is_n_term
-                    ):
-                        warn = (key, "neutral at N-Terminal")
-                        _LOGGER.warning(warn)
+                        _LOGGER.warning(
+                            f"PROPKA predicted a neutral {key}, but PDB2PQR "
+                            f"kept it charged because it has no neutral "
+                            f"state for this residue and force field."
+                        )
                     else:
                         self.apply_patch("LYN", residue)
                 elif resname == "TYR" and ph >= value:

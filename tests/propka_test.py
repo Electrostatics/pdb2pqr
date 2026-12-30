@@ -171,11 +171,14 @@ def test_propka_termini_userff(ph, tmp_path):
         ("PARSE", "LYS", "internal", 0),
     ],
 )
-def test_propka_deprotonated_cys_lys(ff, res_name, position, charge, tmp_path):
+def test_propka_deprotonated_cys_lys(
+    ff, res_name, position, charge, tmp_path, caplog
+):
     """CYS and LYS are never dropped for lack of deprotonated parameters.
 
     If the force field has no deprotonated form for the residue at this
-    position in the chain, then the residue keeps its standard state.
+    position in the chain, then the residue keeps its standard state, and a
+    warning distinguishes that state from the one PROPKA predicted.
     """
     res_seq = {"CYS": 98, "LYS": 84}[res_name]
     first = res_seq if position == "N" else res_seq - 3
@@ -207,3 +210,13 @@ def test_propka_deprotonated_cys_lys(ff, res_name, position, charge, tmp_path):
     assert sum(atom.charge for atom in residue) == pytest.approx(
         charge, abs=2e-3
     )
+    predicted, kept = {
+        "CYS": ("negative", "neutral"),
+        "LYS": ("neutral", "charged"),
+    }[res_name]
+    warning = (
+        f"PROPKA predicted a {predicted} {res_name} {res_seq} A, "
+        f"but PDB2PQR kept it {kept}"
+    )
+    fallback = ff == "PEOEPB" or position != "internal"
+    assert (warning in caplog.text) == fallback

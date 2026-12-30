@@ -2576,10 +2576,10 @@ def read_pdb(file_):
     if file_ is None:
         return pdblist, errlist
 
-    while True:
-        line = file_.readline().strip()
+    for line in file_:
+        line = line.strip()
         if line == "":
-            break
+            continue
 
         # We assume we have a method for each PDB record and can therefore
         # parse them automatically

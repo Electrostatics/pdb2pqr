@@ -74,7 +74,7 @@ class Elec:
         self.pdime = size.proc_grid
         self.label = ""
         self.nlev = 4
-        self.ofrac = 0.1
+        self.ofrac = size.ofrac
         self.async_ = 0
         self.asyncflag = asyncflag
         self.cgcent = "mol 1"
@@ -122,7 +122,7 @@ class Elec:
         elif self.method == "mg-para":
             text += f"    pdime {int(self.pdime[0])} {int(self.pdime[1])} "
             text += f"{int(self.pdime[2])}\n"
-            text += f"    ofrac {self.ofrac:.1f}\n"
+            text += f"    ofrac {self.ofrac}\n"
             text += f"    cglen {self.cglen[0]:.4f} {self.cglen[1]:.4f} "
             text += f"{self.cglen[2]:.4f}\n"
             text += f"    fglen {self.fglen[0]:.4f} {self.fglen[1]:.4f} "
@@ -191,14 +191,12 @@ class Input:
         self.asyncflag = asyncflag
         # Initialize variables to default elec values
         elec1 = Elec(pqrpath, size, method, asyncflag, istrng, potdx=potdx)
+        self.elecs = [elec1]
         if not potdx:
             elec2 = Elec(pqrpath, size, method, asyncflag, istrng, potdx=potdx)
             elec2.sdie = 2.0
             elec2.write = []
-        else:
-            elec2 = ""
-        self.elecs = [elec1, elec2]
-        if not potdx:
+            self.elecs.append(elec2)
             self.prints = ["print elecEnergy 2 - 1 end"]
         else:
             self.prints = ["print elecEnergy 1 end"]
@@ -399,18 +397,24 @@ def main():
         redfac=args.redfac,
     )
     filename = args.filename
+    asynch = args.asynch or args.method == "async"
+    if args.asynch and args.method in ("auto", "manual"):
+        parser.error(
+            "--asynch needs a parallel calculation and cannot be used "
+            f"with --method {args.method}"
+        )
     if args.split:
         split_input(filename)
     else:
         size.run_psize(filename)
         # Without --method, Elec picks mg-auto or mg-para from the memory
-        # ceiling.
-        method = ELEC_METHODS.get(args.method, "")
+        # ceiling.  An asynchronous calculation is always parallel.
+        method = ELEC_METHODS.get(args.method, "mg-para" if asynch else "")
         input_ = Input(
             filename,
             size,
             method,
-            args.asynch or args.method == "async",
+            asynch,
             args.istrng,
             potdx=args.potdx,
         )

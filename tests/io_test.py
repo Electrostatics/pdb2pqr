@@ -271,3 +271,21 @@ def test_read_pdb_sequence_number_columns(line, seq_num):
     records, errors = pdb.read_pdb(StringIO(line + "\n"))
     assert errors == []
     assert records[0].seq_num == seq_num
+
+
+@pytest.mark.parametrize("blank", ["\n", "   \n", "\r\n"])
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_read_pdb_skips_blank_lines(blank, position):
+    lines = [
+        "ATOM      1  N   GLY A   1      11.104   6.134  -6.504\n",
+        "ATOM      2  CA  GLY A   1      11.639   6.071  -5.147\n",
+        "END\n",
+    ]
+    lines.insert(position, blank)
+    records, errors = pdb.read_pdb(StringIO("".join(lines)))
+    assert errors == []
+    assert [type(record) for record in records] == [
+        pdb.ATOM,
+        pdb.ATOM,
+        pdb.END,
+    ]

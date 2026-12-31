@@ -14,6 +14,15 @@ from .config import TITLE_STR
 
 _LOGGER = logging.getLogger(__name__)
 
+# APBS ELEC method written for each ``--method`` choice.  ``async`` is a
+# parallel focusing calculation with one input file per processor.
+ELEC_METHODS = {
+    "para": "mg-para",
+    "auto": "mg-auto",
+    "manual": "mg-manual",
+    "async": "mg-para",
+}
+
 
 class Elec:
     """An object for the ELEC section of an APBS input file."""
@@ -65,7 +74,7 @@ class Elec:
         self.pdime = size.proc_grid
         self.label = ""
         self.nlev = 4
-        self.ofrac = 0.1
+        self.ofrac = size.ofrac
         self.async_ = 0
         self.asyncflag = asyncflag
         self.cgcent = "mol 1"
@@ -113,7 +122,7 @@ class Elec:
         elif self.method == "mg-para":
             text += f"    pdime {int(self.pdime[0])} {int(self.pdime[1])} "
             text += f"{int(self.pdime[2])}\n"
-            text += f"    ofrac {self.ofrac:.1f}\n"
+            text += f"    ofrac {self.ofrac}\n"
             text += f"    cglen {self.cglen[0]:.4f} {self.cglen[1]:.4f} "
             text += f"{self.cglen[2]:.4f}\n"
             text += f"    fglen {self.fglen[0]:.4f} {self.fglen[1]:.4f} "
@@ -182,14 +191,12 @@ class Input:
         self.asyncflag = asyncflag
         # Initialize variables to default elec values
         elec1 = Elec(pqrpath, size, method, asyncflag, istrng, potdx=potdx)
+        self.elecs = [elec1]
         if not potdx:
             elec2 = Elec(pqrpath, size, method, asyncflag, istrng, potdx=potdx)
             elec2.sdie = 2.0
             elec2.write = []
-        else:
-            elec2 = ""
-        self.elecs = [elec1, elec2]
-        if not potdx:
+            self.elecs.append(elec2)
             self.prints = ["print elecEnergy 2 - 1 end"]
         else:
             self.prints = ["print elecEnergy 1 end"]
@@ -306,7 +313,7 @@ def build_parser():
     parse.add_argument(
         "--method",
         help=("force output file to write a specific APBS ELEC method."),
-        choices=["para", "auto", "manual", "async"],
+        choices=list(ELEC_METHODS),
     )
     parse.add_argument(
         "--cfac",
@@ -367,7 +374,10 @@ def build_parser():
         ),
     )
     parse.add_argument(
-        "--istrng", help="Ionic strength (M); Na+ and Cl- ions will be used"
+        "--istrng",
+        default=0.0,
+        type=float,
+        help="Ionic strength (M); Na+ and Cl- ions will be used",
     )
     parse.add_argument("filename")
     return parse
@@ -377,17 +387,34 @@ def main():
     """Main driver"""
     parser = build_parser()
     args = parser.parse_args()
-    size = psize.Psize()
+    size = psize.Psize(
+        cfac=args.cfac,
+        fadd=args.fadd,
+        space=args.space,
+        gmemfac=args.gmemfac,
+        gmemceil=args.gmemceil,
+        ofrac=args.ofrac,
+        redfac=args.redfac,
+    )
     filename = args.filename
+    asynch = args.asynch or args.method == "async"
+    if args.asynch and args.method in ("auto", "manual"):
+        parser.error(
+            "--asynch needs a parallel calculation and cannot be used "
+            f"with --method {args.method}"
+        )
     if args.split:
         split_input(filename)
     else:
         size.run_psize(filename)
+        # Without --method, Elec picks mg-auto or mg-para from the memory
+        # ceiling.  An asynchronous calculation is always parallel.
+        method = ELEC_METHODS.get(args.method, "mg-para" if asynch else "")
         input_ = Input(
             filename,
             size,
-            args.method,
-            args.asynch,
+            method,
+            asynch,
             args.istrng,
             potdx=args.potdx,
         )

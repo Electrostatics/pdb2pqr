@@ -113,6 +113,169 @@ def test_split_requires_pdime(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("serial-PE*.in"))
 
 
+def write_two_atom_pqr(path):
+    """Write a PQR file with two atoms that are 20 A apart on each axis."""
+    lines = []
+    for serial, coord in enumerate((0.0, 20.0), start=1):
+        lines.append(
+            f"ATOM  {serial:5d}  N   GLY A{serial:4d}    "
+            f"{coord:8.3f}{coord:8.3f}{coord:8.3f}  0.0000 1.5000\n"
+        )
+    path.write_text("".join(lines))
+
+
+def run_inputgen(tmp_path, monkeypatch, *options):
+    """Run the inputgen entry point and return the generated input."""
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "mol.pqr"
+    write_two_atom_pqr(source)
+    monkeypatch.setattr(sys, "argv", ["inputgen", *options, str(source)])
+    main()
+    return (tmp_path / "mol.in").read_text()
+
+
+def test_cli_default_grid(tmp_path, monkeypatch):
+    """Default options give a sequential focusing calculation."""
+    text = run_inputgen(tmp_path, monkeypatch)
+    assert text.count("    mg-auto\n") == 2
+    assert "    dime 65 65 65\n" in text
+    assert "    cglen 39.1000 39.1000 39.1000\n" in text
+    assert "    fglen 39.1000 39.1000 39.1000\n" in text
+    assert "ion charge" not in text
+
+
+def test_cli_ionic_strength(tmp_path, monkeypatch):
+    """The ionic strength is written as the concentration of both ions."""
+    text = run_inputgen(tmp_path, monkeypatch, "--istrng", "0.15")
+    assert "    ion charge -1.00 conc 0.150 radius 1.8150\n" in text
+    assert "    ion charge 1.00 conc 0.150 radius 1.8750\n" in text
+
+
+@pytest.mark.parametrize(
+    "method, expected",
+    [
+        ("auto", "    mg-auto\n    dime 65 65 65\n    cglen"),
+        ("manual", "    mg-manual\n    dime 65 65 65\n    glen"),
+        ("para", "    mg-para\n    dime 65 65 65\n    pdime 1 1 1\n"),
+    ],
+)
+def test_cli_method(tmp_path, monkeypatch, method, expected):
+    """Each --method choice writes the matching APBS ELEC method."""
+    text = run_inputgen(tmp_path, monkeypatch, "--method", method)
+    assert text.count(expected) == 2
+
+
+def test_cli_async_method(tmp_path, monkeypatch):
+    """--method async writes the parallel input and one per processor."""
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "mol.pqr"
+    write_two_atom_pqr(source)
+    monkeypatch.setattr(
+        sys, "argv", ["inputgen", "--method", "async", str(source)]
+    )
+
+    main()
+
+    assert "    async" not in (tmp_path / "mol-para.in").read_text()
+    text = (tmp_path / "mol-PE0.in").read_text()
+    assert text.count("    mg-para\n") == 2
+    assert text.count("    async 0\n") == 2
+    assert not (tmp_path / "mol-PE1.in").exists()
+
+
+@pytest.mark.parametrize(
+    "options, expected",
+    [
+        (["--space", "1.0"], "    dime 33 33 33\n"),
+        (["--cfac", "3.0"], "    cglen 69.0000 69.0000 69.0000\n"),
+        (["--fadd", "5.0"], "    fglen 28.0000 28.0000 28.0000\n"),
+        (["--gmemceil", "40"], "    mg-para\n"),
+    ],
+)
+def test_cli_grid_options_are_used(tmp_path, monkeypatch, options, expected):
+    """Grid sizing options given on the command line change the input."""
+    text = run_inputgen(tmp_path, monkeypatch, *options)
+    assert expected in text
+
+
+@pytest.mark.parametrize(
+    "ofrac, expected",
+    [
+        ("0.3", "    pdime 4 1 1\n    ofrac 0.3\n"),
+        ("0.25", "    pdime 3 1 1\n    ofrac 0.25\n"),
+    ],
+)
+def test_cli_ofrac_is_written(tmp_path, monkeypatch, ofrac, expected):
+    """The overlap used for the processor grid is the one written."""
+    text = run_inputgen(
+        tmp_path,
+        monkeypatch,
+        "--method",
+        "para",
+        "--gmemceil",
+        "40",
+        "--ofrac",
+        ofrac,
+    )
+    assert text.count(expected) == 2
+
+
+def test_cli_gmemfac_is_used(tmp_path, monkeypatch):
+    """--gmemfac changes the method choice and the grid per processor."""
+    text = run_inputgen(tmp_path, monkeypatch, "--gmemfac", "2000")
+    expected = "    mg-para\n    dime 33 65 65\n    pdime 3 1 1\n"
+    assert text.count(expected) == 2
+
+
+def run_async_inputgen(tmp_path, monkeypatch, *options):
+    """Run the inputgen entry point for an asynchronous calculation."""
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "mol.pqr"
+    write_two_atom_pqr(source)
+    monkeypatch.setattr(sys, "argv", ["inputgen", *options, str(source)])
+    main()
+    return (
+        (tmp_path / "mol-para.in").read_text(),
+        (tmp_path / "mol-PE0.in").read_text(),
+    )
+
+
+def test_cli_async_potdx(tmp_path, monkeypatch):
+    """--method async with --potdx writes the single ELEC block."""
+    para, proc = run_async_inputgen(
+        tmp_path, monkeypatch, "--method", "async", "--potdx"
+    )
+    assert para.count("    mg-para\n") == 1
+    assert "    async" not in para
+    assert proc.count("    async 0\n") == 1
+    assert "print elecEnergy 1 end" in proc
+
+
+@pytest.mark.parametrize("options", [[], ["--method", "para"]])
+def test_cli_asynch_is_parallel(tmp_path, monkeypatch, options):
+    """--asynch writes parallel input, also for a small grid."""
+    para, proc = run_async_inputgen(
+        tmp_path, monkeypatch, "--asynch", *options
+    )
+    assert para.count("    mg-para\n") == 2
+    assert "mg-auto" not in proc
+    assert proc.count("    mg-para\n") == 2
+    assert proc.count("    async 0\n") == 2
+
+
+@pytest.mark.parametrize("method", ["auto", "manual"])
+def test_cli_asynch_rejects_serial_method(
+    tmp_path, monkeypatch, capsys, method
+):
+    """--asynch with a serial --method is an error and writes nothing."""
+    with pytest.raises(SystemExit):
+        run_async_inputgen(
+            tmp_path, monkeypatch, "--asynch", "--method", method
+        )
+    assert f"cannot be used with --method {method}" in capsys.readouterr().err
+    assert not list(tmp_path.glob("*.in"))
+
+
 def test_gmemfac_selects_para():
     size = make_size((97, 97, 97), nsmall=(65, 97, 97))
     assert gmem(size.ngrid) < size.gmemceil

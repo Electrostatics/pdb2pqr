@@ -289,3 +289,30 @@ def test_read_pdb_skips_blank_lines(blank, position):
         pdb.ATOM,
         pdb.END,
     ]
+
+
+def test_read_pdb_obslte_last_replacement_id():
+    line = "OBSLTE     31-JAN-94 1ABC      " + " ".join(
+        f"2AB{i}" for i in range(1, 9)
+    )
+    records, errors = pdb.read_pdb(StringIO(line + "\n"))
+    assert errors == []
+    assert records[0].replace_id_codes == [f"2AB{i}" for i in range(1, 9)]
+
+
+@pytest.mark.parametrize(
+    "line, asterisk, text",
+    [
+        ("FORMUL   7  HOH   *58(H2 O)", "*", "58(H2 O)"),
+        (
+            "FORMUL   3  NAP    2(C21 H28 N7 O17 P3)",
+            "",
+            "2(C21 H28 N7 O17 P3)",
+        ),
+    ],
+)
+def test_read_pdb_formul_asterisk(line, asterisk, text):
+    records, errors = pdb.read_pdb(StringIO(line + "\n"))
+    assert errors == []
+    assert records[0].asterisk == asterisk
+    assert records[0].text == text

@@ -215,8 +215,8 @@ def test_propka_deprotonated_cys_lys(
         "LYS": ("neutral", "charged"),
     }[res_name]
     warning = (
-        f"PROPKA predicted a {predicted} {res_name} {res_seq} A, "
-        f"but PDB2PQR kept it {kept}"
+        f"PROPKA predicted a {predicted} side chain for {res_name} "
+        f"{res_seq} A, but PDB2PQR kept the side chain {kept}"
     )
     fallback = ff == "PEOEPB" or position != "internal"
     assert (warning in caplog.text) == fallback

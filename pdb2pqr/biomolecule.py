@@ -1007,9 +1007,10 @@ class Biomolecule:
                         and (residue.is_c_term or residue.is_n_term)
                     ):
                         _LOGGER.warning(
-                            f"PROPKA predicted a negative {key}, but PDB2PQR "
-                            f"kept it neutral because it has no negative "
-                            f"state for this residue and force field."
+                            f"PROPKA predicted a negative side chain for "
+                            f"{key}, but PDB2PQR kept the side chain neutral "
+                            f"because it has no negative state for this "
+                            f"residue and force field."
                         )
                     else:
                         self.apply_patch("CYM", residue)
@@ -1038,9 +1039,10 @@ class Biomolecule:
                         and (residue.is_c_term or residue.is_n_term)
                     ):
                         _LOGGER.warning(
-                            f"PROPKA predicted a neutral {key}, but PDB2PQR "
-                            f"kept it charged because it has no neutral "
-                            f"state for this residue and force field."
+                            f"PROPKA predicted a neutral side chain for "
+                            f"{key}, but PDB2PQR kept the side chain charged "
+                            f"because it has no neutral state for this "
+                            f"residue and force field."
                         )
                     else:
                         self.apply_patch("LYN", residue)

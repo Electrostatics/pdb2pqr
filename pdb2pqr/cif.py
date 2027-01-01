@@ -370,6 +370,8 @@ def title(block):
     title_arr = []
     title_err = []
     struct_obj = block.get_object("struct")
+    if struct_obj is None:
+        return title_arr, title_err
     title_string = struct_obj.get_value("title")
     title_chunk = int(ceil(len(title_string) / 70.0))
     for i in range(title_chunk):
@@ -397,6 +399,8 @@ def compnd(block):
     compnd_arr = []
     compnd_err = []
     entity_obj = block.get_object("entity")
+    if entity_obj is None:
+        return compnd_arr, compnd_err
     cont = 1
     for i in range(entity_obj.row_count):
         line1 = "COMPND "
@@ -936,6 +940,29 @@ def count_models(block):
     return model_num
 
 
+def _read_optional(reader, block):
+    """Read records that are not needed to process the structure.
+
+    Many programs write mmCIF files without the categories or items behind
+    these records, so a failure to read them must not stop PDB2PQR.
+
+    :param reader:  function of this module that reads one kind of record
+    :type reader:  function
+    :param block:  PDBx data block
+    :type block:  [str]
+    :return:  (array of pdb objects, array of things that did not parse); both
+        are empty if the records could not be read
+    :rtype:  (list, list)
+    """
+    try:
+        return reader(block)
+    except (AttributeError, IndexError, TypeError, ValueError) as err:
+        _LOGGER.warning(
+            f"Skipping optional {reader.__name__} records of CIF file: {err}"
+        )
+        return [], []
+
+
 def read_cif(cif_file):
     """Parse CIF-format data into array of Atom objects.
 
@@ -954,52 +981,31 @@ def read_cif(cif_file):
     pdbdata = pdbx.load(cif_file)
     if len(pdbdata) > 0:
         for block in pdbdata:
-            head_pdb, head_err = header(block)
-            title_pdb, title_err = title(block)
-            cmpnd_pdb, cmpnd_err = compnd(block)
-            src_pdb, src_err = source(block)
-            key_pdb, key_err = keywds(block)
-            ex_pdb, ex_err = expdata(block)
-            aut_pdb, aut_err = author(block)
-            ssb_pdb, ssb_err = ssbond(block)
-            cis_pdb, cis_err = cispep(block)
-            cry_pdb, cry_err = cryst1(block)
-            or_pdb, or_err = origxn(block)
-            sc_pdb, sc_err = scalen(block)
-            ato_pdb, ato_err = atom_site(block)
-            con_pdb, con_err = conect(block)
-            pdblist = (
-                head_pdb
-                + title_pdb
-                + cmpnd_pdb
-                + src_pdb
-                + key_pdb
-                + ex_pdb
-                + aut_pdb
-                + ssb_pdb
-                + cis_pdb
-                + cry_pdb
-                + or_pdb
-                + sc_pdb
-                + ato_pdb
-                + con_pdb
-            )
-            errlist = (
-                head_err
-                + title_err
-                + cmpnd_err
-                + src_err
-                + key_err
-                + ex_err
-                + aut_err
-                + ssb_err
-                + cis_err
-                + cry_err
-                + or_err
-                + sc_err
-                + ato_err
-                + con_err
-            )
+            pdblist = []
+            errlist = []
+            for reader in (
+                header,
+                title,
+                compnd,
+                source,
+                keywds,
+                expdata,
+                author,
+                ssbond,
+                cispep,
+                cryst1,
+                origxn,
+                scalen,
+            ):
+                records, errors = _read_optional(reader, block)
+                pdblist += records
+                errlist += errors
+            records, errors = atom_site(block)
+            pdblist += records
+            errlist += errors
+            records, errors = _read_optional(conect, block)
+            pdblist += records
+            errlist += errors
     else:
         _LOGGER.error("Unknown error while reading CIF file.")
 

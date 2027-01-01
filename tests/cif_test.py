@@ -234,3 +234,53 @@ def test_unrepresentable_record_rejects_pdb_serialization(
         str(atom)
     assert atom.record_type() == "HETATM"
     assert getattr(atom, attribute) == value
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        # Biopython and pdb-tools write the _atom_site category only
+        pytest.param("", id="atom_site-only"),
+        # Biotite writes the cell without the number of chains in it
+        pytest.param(
+            "_cell.length_a 40.3\n_cell.length_b 40.3\n_cell.length_c 81.3\n"
+            "_cell.angle_alpha 90\n_cell.angle_beta 90\n"
+            "_cell.angle_gamma 90\n",
+            id="cell-without-z",
+        ),
+        # Gemmi writes entities without a description and connections
+        # without the author names of the residues
+        pytest.param(
+            "_entity.id 1\n_entity.type polymer\n",
+            id="entity-without-description",
+        ),
+        pytest.param(
+            "_struct_conn.id disulf1\n_struct_conn.conn_type_id disulf\n"
+            "_struct_conn.ptnr1_auth_asym_id A\n"
+            "_struct_conn.ptnr1_auth_seq_id 3\n"
+            "_struct_conn.ptnr2_auth_asym_id A\n"
+            "_struct_conn.ptnr2_auth_seq_id 22\n",
+            id="struct_conn-without-residue-names",
+        ),
+        pytest.param(
+            "_struct.entry_id test\n_struct.title ?\n", id="no-title"
+        ),
+    ],
+)
+def test_atoms_are_read_without_optional_data(metadata):
+    """Missing metadata does not keep the atoms from being read."""
+    row = "ATOM 1 C CA . ALA A 1 ? 1.0 2.0 3.0 1.00 10.00 1 ALA A CA 1\n"
+    experiment = "_exptl.entry_id test\n_exptl.method 'X-RAY DIFFRACTION'\n"
+    records, errors = cif.read_cif(
+        StringIO(ATOM_SITE_HEADER + row + "#\n" + experiment + metadata)
+    )
+    names = [type(record).__name__ for record in records]
+    assert names.count("ATOM") == 1
+    assert "EXPDTA" in names
+    assert errors == []
+
+
+def test_missing_atoms_are_an_error():
+    """The atoms are required, unlike the metadata."""
+    with pytest.raises(ValueError, match="atom_site"):
+        cif.read_cif(StringIO("data_test\n_exptl.method NMR\n"))

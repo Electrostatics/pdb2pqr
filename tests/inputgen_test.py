@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from pdb2pqr.inputgen import Elec, main
+from pdb2pqr.inputgen import Elec, Input, main
 from pdb2pqr.psize import Psize
 
 
@@ -284,3 +284,30 @@ def test_gmemfac_selects_para():
     size.gmemfac = 500
     elec = Elec("mol.pqr", size, "", asyncflag=False)
     assert elec.method == "mg-para"
+
+
+@pytest.mark.parametrize("options", [[], ["--asynch"]])
+def test_cli_writes_beside_pqr(tmp_path, monkeypatch, options):
+    """Inputs go next to the PQR they name, not into the working directory."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data").mkdir()
+    source = tmp_path / "data" / "mol.pqr"
+    write_two_atom_pqr(source)
+    monkeypatch.setattr(sys, "argv", ["inputgen", *options, str(source)])
+    main()
+    names = ["mol-PE0.in", "mol-para.in"] if options else ["mol.in"]
+    assert sorted(p.name for p in source.parent.glob("*.in")) == names
+    assert list(tmp_path.glob("*.in")) == []
+
+
+def test_async_files_follow_output_path(tmp_path, monkeypatch):
+    """print_input_files writes the parallel files where it is told to."""
+    monkeypatch.chdir(tmp_path)
+    size = make_size((97, 97, 97), nsmall=(65, 65, 65))
+    size.proc_grid = [1, 1, 2]
+    input_ = Input("in/mol.pqr", size, "mg-para", asyncflag=True)
+    (tmp_path / "out").mkdir()
+    input_.print_input_files(str(tmp_path / "out" / "run.in"))
+    found = sorted(p.name for p in (tmp_path / "out").glob("*.in"))
+    assert found == ["run-PE0.in", "run-PE1.in", "run-para.in"]
+    assert list(tmp_path.glob("*.in")) == []

@@ -219,7 +219,8 @@ class Input:
         :type output_path:  str
         """
         path = Path(output_path)
-        base_name = path.stem
+        # The parallel files go beside output_path, like the serial one
+        base_name = str(path.with_suffix(""))
         if self.asyncflag:
             outname = base_name + "-para.in"
             # Temporarily disable async flag

@@ -2074,7 +2074,8 @@ class REMARK(BaseRecord):
             elif subfield == "REFN":
                 self.remark_dict["refn"] = line[19:70].strip()
         elif self.remark_num == 2:
-            restr = line[22:27].strip()
+            # Real(7.2) in columns 24-30
+            restr = line[23:30].strip()
             try:
                 self.remark_dict["resolution"] = float(restr)
             except ValueError:

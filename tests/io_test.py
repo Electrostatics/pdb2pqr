@@ -301,6 +301,24 @@ def test_read_pdb_obslte_last_replacement_id():
 
 
 @pytest.mark.parametrize(
+    "text, remark",
+    [
+        ("RESOLUTION.    2.50 ANGSTROMS.", {"resolution": 2.5}),
+        ("RESOLUTION.    1.75 ANGSTROMS.", {"resolution": 1.75}),
+        ("RESOLUTION.   12.35 ANGSTROMS.", {"resolution": 12.35}),
+        (
+            "RESOLUTION. NOT APPLICABLE.",
+            {"comment": "RESOLUTION. NOT APPLICABLE."},
+        ),
+    ],
+)
+def test_read_pdb_remark_2_resolution(text, remark):
+    records, errors = pdb.read_pdb(StringIO(f"REMARK   2 {text}\n"))
+    assert errors == []
+    assert records[0].remark_dict == remark
+
+
+@pytest.mark.parametrize(
     "line, asterisk, text",
     [
         ("FORMUL   7  HOH   *58(H2 O)", "*", "58(H2 O)"),

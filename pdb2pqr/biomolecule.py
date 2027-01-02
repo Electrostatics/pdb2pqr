@@ -1002,9 +1002,16 @@ class Biomolecule:
                     else:
                         self.apply_patch("ASH", residue)
                 elif resname == "CYS" and ph >= value:
-                    if force_field == "charmm":
-                        warn = (key, "negative")
-                        _LOGGER.warning(warn)
+                    if force_field in ["charmm", "peoepb"] or (
+                        force_field in ["amber", "tyl06", "swanson"]
+                        and (residue.is_c_term or residue.is_n_term)
+                    ):
+                        _LOGGER.warning(
+                            f"PROPKA predicted a negative side chain for "
+                            f"{key}, but PDB2PQR kept the side chain neutral "
+                            f"because it has no negative state for this "
+                            f"residue and force field."
+                        )
                     else:
                         self.apply_patch("CYM", residue)
                 elif resname == "GLU" and ph < value:
@@ -1027,18 +1034,16 @@ class Biomolecule:
                 elif resname == "HIS" and ph < value:
                     self.apply_patch("HIP", residue)
                 elif resname == "LYS" and ph >= value:
-                    if force_field == "charmm":
-                        warn = (key, "neutral")
-                        _LOGGER.warning(warn)
-                    elif (
+                    if force_field in ["charmm", "peoepb"] or (
                         force_field in ["amber", "tyl06", "swanson"]
-                        and residue.is_c_term
+                        and (residue.is_c_term or residue.is_n_term)
                     ):
-                        warn = (key, "neutral at C-Terminal")
-                        _LOGGER.warning(warn)
-                    elif force_field == "tyl06" and residue.is_n_term:
-                        warn = (key, "neutral at N-Terminal")
-                        _LOGGER.warning(warn)
+                        _LOGGER.warning(
+                            f"PROPKA predicted a neutral side chain for "
+                            f"{key}, but PDB2PQR kept the side chain charged "
+                            f"because it has no neutral state for this "
+                            f"residue and force field."
+                        )
                     else:
                         self.apply_patch("LYN", residue)
                 elif resname == "TYR" and ph >= value:
